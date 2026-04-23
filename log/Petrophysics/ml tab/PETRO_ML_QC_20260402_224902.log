@@ -1,0 +1,44 @@
+
+================================================================================
+🧠 PETRO_ML_QC DEBUG REPORT
+================================================================================
+
+🧪 DATASET QC
+Shape: (820, 4)
+Features: 3
+Target: RHOB
+Total NaN: 0
+Duplicate columns: []
+Constant columns: []
+
+🧪 FEATURE QC
+High correlation pairs (>0.95): 0
+Feature GR NaN: 0
+Feature DTSM NaN: 0
+Feature DTCO NaN: 0
+
+🧪 DEPTH / GEO QC
+
+🧪 TARGET QC
+Target NaN: 0
+Target unique classes: 739
+
+🧪 MODEL QC
+RMSE: 0.12429852963853803
+MAE: 0.0873161100079786
+Residual mean: 0.026989078168785045
+⚠️ Bias detected in predictions
+
+🧪 OVERFITTING CHECK
+Train size: 574
+Test size: 246
+Train/Test ratio: 2.3333333238482385
+
+🧪 DATA LEAKAGE CHECK
+
+🧪 MODEL INFO
+Model: Linear Regression
+Model type: LinearRegression
+
+✅ ML QC COMPLETED
+================================================================================

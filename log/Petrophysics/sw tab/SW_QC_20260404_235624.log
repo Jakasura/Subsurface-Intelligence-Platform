@@ -1,0 +1,40 @@
+
+============================================================
+🚨 SW_QC DEBUG REPORT (Archie)
+============================================================
+
+🧪 BASIC CHECK
+Depth shape: (9073,)
+SW shape: (9073,)
+
+🧪 NAN / INF CHECK
+NaN SW: 8271
+Inf SW: 0
+
+🧪 SW PHYSICS CHECK
+SW min/max: 0.0261061497828117 1.0
+SW < 0 count: 0
+SW > 1 count: 0
+
+🧪 DEPTH QC
+Depth min/max: 579.5 5115.5
+dz median: 0.5
+
+🧪 RT CHECK
+NaN Rt: 219
+Inf Rt: 0
+Rt min/max: 0.1803 1950.0
+Invalid Rt (<=0): 0
+
+🧪 PHI CHECK
+NaN PHI: 8149
+Inf PHI: 0
+PHI min/max: 0.0 0.5
+Very low porosity zones: 533
+
+🧪 SW LOGIC CHECK
+High SW + High PHI zones: 0
+SW-PHI correlation: -0.731453175486043
+
+✅ QC COMPLETED
+============================================================

@@ -1,0 +1,116 @@
+
+======================================================================
+🧭 STRESS_POLYGON_QC DEBUG REPORT
+======================================================================
+
+🧪 BASIC SHAPE CHECK
+Depth: (1123,)
+Sv: (1123,)
+PP: (1123,)
+Poisson: (1123,)
+
+🧪 NAN / INF CHECK
+Sv NaN: 0
+PP NaN: 0
+Poisson NaN: 0
+Shmin NaN: 0
+Shmax NaN: 0
+
+🧪 DEPTH QC
+Depth min/max: 4395.0 4974.0
+Median dz: 0.5
+Depth violations: 0
+
+🧪 STRESS QC
+Sv min/max: 93.01427954308444 107.28306644400251
+PP min/max: 44.807175 64.64522226632468
+PP > Sv violations: 0
+
+🧪 EFFECTIVE STRESS
+Sv_eff min/max: 36.37661123690856 57.65270242950241
+Negative Sv_eff: 0
+
+🧪 HORIZONTAL STRESS QC
+Shmin min/max: 72.2676873640953 72.2676873640953
+Shmax min/max: 188.15031475037375 188.15031475037375
+Shmax < Shmin violations: 0
+
+🧪 STRESS ORDER CHECK (Zoback consistency)
+Shmin ≤ Sv ≤ Shmax violations: 0
+
+🧪 FRICTION CHECK
+Mu: 0.6
+R factor: 3.119428454762872
+
+🧪 POLYGON CONSISTENCY
+Stress span (Shmax-Shmin): 115.88262738627846
+
+🧪 FAULT REGIME CHECK
+Detected regime: Strike-Slip Faulting
+
+🧪 ALIGNMENT CHECK
+First 5 Sv: [93.01427954 93.02598313 93.03768627 93.04938895 93.06109118]
+First 5 PP: [56.63766831 56.64441572 56.65116302 56.65791019 56.66465724]
+First 5 Shmin: [72.26768736 72.26768736 72.26768736 72.26768736 72.26768736]
+First 5 Shmax: [188.15031475 188.15031475 188.15031475 188.15031475 188.15031475]
+
+✅ STRESS POLYGON QC COMPLETED
+======================================================================
+
+======================================================================
+🧭 STRESS_POLYGON_QC DEBUG REPORT
+======================================================================
+
+🧪 BASIC SHAPE CHECK
+Depth: (1123,)
+Sv: (1123,)
+PP: (1123,)
+Poisson: (1123,)
+
+🧪 NAN / INF CHECK
+Sv NaN: 0
+PP NaN: 0
+Poisson NaN: 0
+Shmin NaN: 0
+Shmax NaN: 0
+
+🧪 DEPTH QC
+Depth min/max: 4395.0 4974.0
+Median dz: 0.5
+Depth violations: 0
+
+🧪 STRESS QC
+Sv min/max: 93.01427954308444 107.28306644400251
+PP min/max: 44.807175 64.64522226632468
+PP > Sv violations: 0
+
+🧪 EFFECTIVE STRESS
+Sv_eff min/max: 36.37661123690856 57.65270242950241
+Negative Sv_eff: 0
+
+🧪 HORIZONTAL STRESS QC
+Shmin min/max: 72.2676873640953 72.2676873640953
+Shmax min/max: 188.15031475037375 188.15031475037375
+Shmax < Shmin violations: 0
+
+🧪 STRESS ORDER CHECK (Zoback consistency)
+Shmin ≤ Sv ≤ Shmax violations: 0
+
+🧪 FRICTION CHECK
+Mu: 0.6
+R factor: 3.119428454762872
+
+🧪 POLYGON CONSISTENCY
+Stress span (Shmax-Shmin): 115.88262738627846
+
+🧪 FAULT REGIME CHECK
+Detected regime: Strike-Slip Faulting
+
+🧪 ALIGNMENT CHECK
+First 5 Sv: [93.01427954 93.02598313 93.03768627 93.04938895 93.06109118]
+First 5 PP: [56.63766831 56.64441572 56.65116302 56.65791019 56.66465724]
+First 5 Shmin: [72.26768736 72.26768736 72.26768736 72.26768736 72.26768736]
+First 5 Shmax: [188.15031475 188.15031475 188.15031475 188.15031475 188.15031475]
+
+✅ STRESS POLYGON QC COMPLETED
+======================================================================

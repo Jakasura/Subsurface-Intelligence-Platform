@@ -1,0 +1,49 @@
+
+============================================================
+🚨 SW_QC DEBUG REPORT (Indonesian)
+============================================================
+
+🧪 BASIC CHECK
+Depth shape: (29754,)
+SW shape: (29754,)
+
+🧪 NAN / INF CHECK
+NaN SW: 22928
+Inf SW: 0
+
+🧪 SW PHYSICS CHECK
+SW min/max: 0.056827412664733984 1.0
+SW < 0 count: 0
+SW > 1 count: 0
+
+🧪 DEPTH QC
+Depth min/max: 102.1568 4636.514
+dz median: 0.15239999999994325
+
+🧪 RT CHECK
+NaN Rt: 17531
+Inf Rt: 0
+Rt min/max: 0.2503 198.5371
+Invalid Rt (<=0): 0
+
+🧪 PHI CHECK
+NaN PHI: 22872
+Inf PHI: 0
+PHI min/max: 6.060606060591936e-05 0.4284848484848484
+Very low porosity zones: 1972
+
+🧪 VSH CHECK
+NaN VSH: 1637
+Inf VSH: 0
+VSH min/max: 0.000333555703802535 0.9970059880239521
+VSH > 1: 0
+
+🧪 SW LOGIC CHECK
+High SW + High PHI zones: 369
+Example depth: [3623.2064 3632.198  3632.3504 3656.582  3656.7344]
+SW: [0.90176665 0.96980674 0.99445157 1.         1.        ]
+PHI: [0.30133333 0.31521212 0.30593939 0.30066667 0.30115152]
+SW-PHI correlation: -0.28248824694443064
+
+✅ QC COMPLETED
+============================================================

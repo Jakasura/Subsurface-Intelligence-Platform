@@ -1,0 +1,421 @@
+# modules/crossplot.py
+
+from modules.crossplot.crossplot_engine import create_crossplot, create_3d_crossplot, create_histogram
+    
+import streamlit as st
+import pandas as pd
+
+from utils.state_manager import get_grouped_curve_options_crossplot, has_las_data, get_df
+
+# ==============================
+# Custom Utilities
+# ==============================
+from .nd_crossplot import add_nd_template
+from .picket_plot import create_picket_plot
+from .lambda_mu_rho_crossplot import lambda_mu_rho_crossplot
+from .ai_vpvs_crossplot import ai_vpvs_crossplot
+
+
+# def safe_selectbox(label, options, valid_columns, key=None):
+#     value = st.selectbox(label, options, key=key)
+
+#     if value not in valid_columns:
+#         valid = [c for c in options if c in valid_columns]
+#         fallback = valid[0] if valid else None
+
+#         # penting: reset session state biar gak nyangkut header
+#         if key:
+#             st.session_state[key] = fallback
+
+#         return fallback
+
+#     return value
+
+def safe_selectbox(label, options, valid_columns, default=None, key=None):
+
+    # force update session state jika default berubah
+    if default in options:
+        if key not in st.session_state or st.session_state[key] not in valid_columns:
+            st.session_state[key] = default
+
+    value = st.selectbox(label, options, key=key)
+
+    if value not in valid_columns:
+        return None
+
+    return value
+
+def _init_3d_state(df):
+    cols = df.columns.tolist()
+
+    if "3d_x" not in st.session_state:
+        st.session_state["3d_x"] = cols[0] if cols else None
+    if "3d_y" not in st.session_state:
+        st.session_state["3d_y"] = cols[1] if len(cols) > 1 else cols[0]
+    if "3d_z" not in st.session_state:
+        st.session_state["3d_z"] = cols[2] if len(cols) > 2 else cols[0]
+    if "3d_color" not in st.session_state:
+        st.session_state["3d_color"] = "None"
+    if "3d_colormap" not in st.session_state:
+        st.session_state["3d_colormap"] = "Viridis"
+
+# ======================================================
+# STATE KEYS
+# ======================================================
+def _state(key, default=None):
+    if key not in st.session_state:
+        st.session_state[key] = default
+    return st.session_state[key]
+
+
+# ==============================
+# MAIN FUNCTION (TAB ENTRY POINT)
+# ==============================
+def render_crossplot_tab():
+
+    df = get_df() if has_las_data() else pd.DataFrame()
+
+    if df is None or df.empty:
+        st.markdown("""
+        **Welcome to the Crossplot Analysis panel!**
+        
+        - Create scatter plots
+        - Regression & trendline
+        - Pickett & ND analysis
+        """)
+        st.info("⬅️ Please upload LAS file to activate Crossplot.")
+        return
+
+    subtab_2d, subtab_3d = st.tabs(["2D Crossplot", "3D Crossplot"])
+
+    # ======================================================
+    # 2D CROSSPLOT
+    # ======================================================
+    with subtab_2d:
+        col1, col2 = st.columns([1.3, 3])
+
+        with col1:
+            st.subheader("Crossplot Templates")
+
+            template = st.selectbox(
+                "Select Template",
+                ["Custom", "Neutron–Density", "Pickett Plot", "Lambda-Rho vs Mu-Rho", "AI vs Vp/Vs"],
+            )
+
+            options, valid_columns = get_grouped_curve_options_crossplot()
+            columns = df.columns.tolist()
+            x_col, y_col = None, None
+            x_scale, y_scale = "linear", "linear"
+
+            # ================= TEMPLATE AUTO PICK =================
+            if template == "Neutron–Density":
+                x_col = next((c for c in columns if "NPHI" in c.upper()), None)
+                y_col = next((c for c in columns if "RHOB" in c.upper()), None)
+
+            elif template == "Pickett Plot":
+                x_col = next((c for c in columns if "PHI" in c.upper()), None)
+                y_col = next((c for c in columns if "RT" in c.upper()), None)
+                x_scale, y_scale = "log", "log"
+
+            elif template == "Lambda-Rho vs Mu-Rho":
+
+                if "MU_RHO" in columns and "LAMBDA_RHO" in columns:
+                    x_col = "MU_RHO"
+                    y_col = "LAMBDA_RHO"
+
+            elif template == "AI vs Vp/Vs":
+
+                if "VPVS" in columns and "AI" in columns:
+                    x_col = "VPVS"
+                    y_col = "AI"
+
+            # ================= AXIS =================
+            st.markdown("### Axis Selection")
+
+            # ================= TEMPLATE DEFAULT =================
+
+            default_x = x_col if x_col in columns else None
+            default_y = y_col if y_col in columns else None
+
+            # ================= AXIS =================
+
+            x_axis = safe_selectbox(
+                "X-Axis",
+                options,
+                columns,
+                default=default_x,
+                key="crossplot_x"
+            )
+
+            y_axis = safe_selectbox(
+                "Y-Axis",
+                options,
+                columns,
+                default=default_y,
+                key="crossplot_y"
+            )
+                
+            color_by = st.selectbox("Color By", ["None"] + options, key="color_by")
+
+            # ================= GRID SETTINGS =================
+            with st.expander("🧮 Grid Settings"):
+                grid_x = st.selectbox("X Scale", ["Linear", "Log"], index=0 if x_scale=="linear" else 1)
+                grid_y = st.selectbox("Y Scale", ["Linear", "Log"], index=0 if y_scale=="linear" else 1)
+                show_grid = st.checkbox("Show Grid", value=True)
+
+            x_scale = grid_x.lower()
+            y_scale = grid_y.lower()
+
+            # ================= AXIS RANGE =================
+            with st.expander("📏 Axis Range"):
+                def safe_min(s, scale):
+                    v = float(s.min())
+                    return max(v, 1e-6) if scale == "log" else v
+
+                def safe_max(s):
+                    return float(s.max())
+                valid_axes = True
+                if x_axis is None or x_axis not in df.columns:
+                    st.warning("Please select a valid X Axis log")
+                    valid_axes = False
+
+                if y_axis is None or y_axis not in df.columns:
+                    st.warning("Please select a valid Y Axis log")
+                    valid_axes = False
+
+                if valid_axes:
+                    x_min = st.number_input("X Min", value=safe_min(df[x_axis], x_scale))
+                    x_max = st.number_input("X Max", value=safe_max(df[x_axis]))
+
+                    y_min = st.number_input("Y Min", value=safe_min(df[y_axis], y_scale))
+                    y_max = st.number_input("Y Max", value=safe_max(df[y_axis]))
+
+                    x_range = (x_min, x_max)
+                    y_range = (y_min, y_max)
+                else:
+                    # fallback biar variabel tetap ada
+                    x_range = None
+                    y_range = None
+
+            # ================= REGRESSION =================
+            st.markdown("### Regression")
+
+            use_regression = st.checkbox("Enable Regression", value=False)
+            regression_type = "Linear"
+            poly_order = 2
+
+            if use_regression:
+                regression_type = st.selectbox(
+                    "Type",
+                    ["Linear", "Log-Log", "Log-Linear", "Power Law", "Polynomial"],
+                )
+
+                if regression_type == "Polynomial":
+                    poly_order = st.slider("Order", 2, 10, 2)
+        def is_valid_curve(col):
+            return col in df.columns
+
+        # ======================================================
+        # PLOT AREA
+        # ======================================================
+        with col2:
+            if valid_axes:
+                # ================= PICKETT =================
+                if template == "Pickett Plot":
+
+                    st.markdown("### Pickett Parameters")
+
+                    rw = st.number_input("Rw", value=0.05)
+                    m = st.number_input("m", value=2.0)
+                    n = st.number_input("n", value=2.0)
+
+                    sw_lines = st.multiselect(
+                        "Sw lines",
+                        [1.0,0.9,0.8,0.7,0.6,0.5],
+                        default=[1.0,0.8,0.6]
+                    )
+
+                    fig = create_picket_plot(
+                        df=df,
+                        config=st.session_state.get("config"),
+                        porosity_col=x_axis,
+                        rt_col=y_axis,
+                        rw=rw,
+                        m=m,
+                        n=n,
+                        sw_lines=sw_lines,
+                        x_range=x_range,
+                        y_range=y_range,
+                        title=f"Pickett: {y_axis} vs {x_axis}",
+                    )
+
+
+                # ================= AI VS VPVS =================
+                elif template == "AI vs Vp/Vs":
+
+                    if not all(c in df.columns for c in ["AI","VPVS"]):
+                        st.warning("AI or VPVS not found. Please calculate in FRM tab or load from LAS.")
+                        st.stop()
+
+                    fig = ai_vpvs_crossplot(
+                        df=df,
+                        config=st.session_state.get("config"),
+                        ai_col="AI",
+                        vpvs_col="VPVS",
+                        color_by=color_by,
+                        x_range=x_range,
+                        y_range=y_range,
+                        show_grid=show_grid
+                    )
+
+
+                # ================= LAMBDA MU RHO =================
+                elif template == "Lambda-Rho vs Mu-Rho":
+
+                    if not all(c in df.columns for c in ["MU_RHO","LAMBDA_RHO"]):
+                        st.warning("MU_RHO or LAMBDA_RHO not found. Please calculate in FRM tab or load from LAS.")
+                        st.stop()
+
+                    fig = lambda_mu_rho_crossplot(
+                        df=df,
+                        config=st.session_state.get("config"),
+                        mu_rho_col="MU_RHO",
+                        lambda_rho_col="LAMBDA_RHO",
+                        color_by=color_by,
+                        x_range=x_range,
+                        y_range=y_range,
+                        show_grid=show_grid
+                    )
+
+                # ================= DEFAULT =================
+                else:
+
+                    fig = create_crossplot(
+                        df=df,
+                        x=x_axis,
+                        y=y_axis,
+                        color=None if color_by == "None" else color_by,
+                        config=st.session_state.get("config"),
+                        x_scale=x_scale,
+                        y_scale=y_scale,
+                        x_range=x_range,
+                        y_range=y_range,
+                        regression=use_regression,
+                        regression_type=regression_type,
+                        poly_order=poly_order,
+                    )
+
+                    if template == "Neutron–Density":
+                        fig = add_nd_template(fig)
+                        fig.update_yaxes(autorange="reversed")
+
+
+                st.plotly_chart(fig, use_container_width=True)
+            else:
+                st.info("Waiting for valid axis selection...")
+        # ======================================================
+        # HISTOGRAM
+        # ======================================================
+        st.markdown("### Histogram Analysis")
+
+        hist_col = st.selectbox("Curve", columns, key="hist")
+        fig_hist = create_histogram(df, hist_col)
+
+        st.plotly_chart(fig_hist, use_container_width=True)
+
+    # ======================================================
+    # 3D CROSSPLOT
+    # ======================================================
+    with subtab_3d:
+
+        if not df.empty:
+            _init_3d_state(df)
+
+        df3d = df.copy()
+        cols = df3d.columns.tolist()
+
+        # =========================
+        # BASIC CONTROLS
+        # =========================
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            x = st.selectbox("X", cols, key="3d_x")
+        with c2:
+            y = st.selectbox("Y", cols, key="3d_y")
+        with c3:
+            z = st.selectbox("Z", cols, key="3d_z")
+
+        c1, c2 = st.columns(2)
+        with c1:
+            color = st.selectbox("Color", ["None"] + cols, key="3d_color")
+        with c2:
+            colormap = st.selectbox(
+                "Colormap",
+                ["Viridis", "Plasma", "Cividis", "Turbo", "Jet", "Rainbow"],
+                key="3d_colormap"
+            )
+
+        # =========================
+        # 🔥 EXPANDER SETTINGS
+        # =========================
+        with st.expander("⚙️ Advanced Settings", expanded=False):
+
+            # -------------------------
+            # AXIS RANGE
+            # -------------------------
+            st.markdown("#### Axis Range")
+
+            c1, c2 = st.columns(2)
+            with c1:
+                x_min = st.number_input("X min", value=float(df3d[x].min()))
+                y_min = st.number_input("Y min", value=float(df3d[y].min()))
+                z_min = st.number_input("Z min", value=float(df3d[z].min()))
+            with c2:
+                x_max = st.number_input("X max", value=float(df3d[x].max()))
+                y_max = st.number_input("Y max", value=float(df3d[y].max()))
+                z_max = st.number_input("Z max", value=float(df3d[z].max()))
+
+            # -------------------------
+            # COLOR RANGE
+            # -------------------------
+            color_range = None
+            if color != "None":
+                st.markdown("#### Color Range")
+
+                c1, c2 = st.columns(2)
+                with c1:
+                    cmin = st.number_input("Color min", value=float(df3d[color].min()))
+                with c2:
+                    cmax = st.number_input("Color max", value=float(df3d[color].max()))
+
+                color_range = (cmin, cmax)
+            else:
+                color_range = None
+
+        # =========================
+        # DEFAULT FALLBACK (kalau expander belum kebuka)
+        # =========================
+        if "x_min" not in locals():
+            x_min, x_max = df3d[x].min(), df3d[x].max()
+            y_min, y_max = df3d[y].min(), df3d[y].max()
+            z_min, z_max = df3d[z].min(), df3d[z].max()
+            color_range = None
+
+        # =========================
+        # PLOT
+        # =========================
+        fig = create_3d_crossplot(
+            df=df3d,
+            x=x,
+            y=y,
+            z=z,
+            config=st.session_state.get("config"),
+            color=None if color == "None" else color,
+            colormap=colormap,
+            x_range=[x_min, x_max],
+            y_range=[y_min, y_max],
+            z_range=[z_min, z_max],
+            color_range=color_range
+        )
+
+        st.plotly_chart(fig, use_container_width=True)

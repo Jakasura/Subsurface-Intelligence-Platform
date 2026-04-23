@@ -1,0 +1,44 @@
+
+======================================================================
+🧠 VSH_TAB_QC DEBUG REPORT
+======================================================================
+
+🧪 BASIC QC
+Data shape: (9073, 11)
+GR NaN: 1586
+GR Inf: 0
+GR min/max: 5.0321 198.6361
+GR_min: 11.1855
+GR_max: 101.71406999999999
+
+🧪 IGR CHECK
+IGR min/max: 0.0 1.0
+
+🧪 VSH QC
+VSH NaN: 1586
+VSH min/max: 0.0 1.0
+VSH outside [0-1]: 0
+⚠️ Too many invalid Vshale values
+
+🧪 METHOD CHECK
+Method: Linear
+Expected behavior: Linear scaling
+
+🧪 DEPTH QC
+Depth min/max: 579.5 5115.5
+Non-monotonic depth: 0
+
+🧪 GR-VSH RELATIONSHIP
+GR-VSH correlation: 0.9605644082736849
+
+🧪 DISTRIBUTION QC
+Mean VSH: 0.20320757485383298
+Std VSH: 0.25450874705126336
+Shale-dominated ratio (>0.5): 0.09114956464234542
+
+🧪 ALIGNMENT CHECK
+First 5 GR: [nan nan nan nan nan]
+First 5 VSH: [nan nan nan nan nan]
+
+✅ VSH TAB QC COMPLETED
+======================================================================

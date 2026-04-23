@@ -1,0 +1,210 @@
+
+======================================================================
+🪨 FRM_BOTH
+======================================================================
+
+⚙️ RUN METADATA
+vp curve: DTCO
+vs curve: DTSM
+rho curve: RHOB
+phi curve: NPHI
+units: {'vp_input_type': 'Slowness', 'vp_unit': 'us/ft', 'vs_input_type': 'Slowness', 'vs_unit': 'us/ft', 'rho_unit': 'g/cc', 'phi_unit': 'pu'}
+
+📊 BASIC INFO
+n_rows: 9073
+generated_cols: ['PR', 'AI', 'SI', 'VPVS', 'MU_RHO', 'SHEAR_MOD', 'LAMBDA_RHO', 'BULK_MOD', 'YOUNG_MOD', 'VP_WATER', 'VS_WATER', 'Rho_WATER', 'AI_WATER', 'SI_WATER', 'VPVS_WATER', 'MU_RHO_WATER', 'LAMBDA_RHO_WATER', 'BULK_MOD_WATER', 'VP_OIL', 'VS_OIL', 'Rho_OIL', 'AI_OIL', 'SI_OIL', 'VPVS_OIL', 'MU_RHO_OIL', 'LAMBDA_RHO_OIL', 'BULK_MOD_OIL', 'VP_GAS', 'VS_GAS', 'Rho_GAS', 'AI_GAS', 'SI_GAS', 'VPVS_GAS', 'MU_RHO_GAS', 'LAMBDA_RHO_GAS', 'BULK_MOD_GAS', 'AI_DIFF_GAS_WATER', 'VP_DIFF_GAS_WATER']
+
+🧪 INPUT QC
+vp stats: {'mean': 3970.006296806304, 'min': 2732.6960628735264, 'max': 5925.165624708407, 'n_null': 7944}
+vs stats: {'mean': 2210.0070218858923, 'min': 1373.4573951082748, 'max': 3662.431479607899, 'n_null': 7917}
+rho stats: {'mean': 2.534278194888179, 'min': 1.4423, 'max': 3.0358, 'n_null': 7821}
+phi stats: {'mean': 0.18541919069767443, 'min': 0.0104, 'max': 0.5019, 'n_null': 7783}
+input overlap fraction: 0.09037804474815386
+input null fractions: {'vp_null_frac': 0.8755648627796759, 'vs_null_frac': 0.8725890003306513, 'rho_null_frac': 0.8620081560674528, 'phi_null_frac': 0.8578199052132701}
+
+🧪 RANGE QC
+vp range ok: True
+vs range ok: True
+rho range ok: True
+
+🧪 NULL FRACTION
+PR 0.876
+AI 0.91
+SI 0.907
+VPVS 0.876
+MU_RHO 0.907
+SHEAR_MOD 0.907
+LAMBDA_RHO 0.91
+BULK_MOD 0.91
+YOUNG_MOD 0.91
+VP_WATER 0.91
+VS_WATER 0.907
+Rho_WATER 0.866
+AI_WATER 0.91
+SI_WATER 0.907
+VPVS_WATER 0.91
+MU_RHO_WATER 0.907
+LAMBDA_RHO_WATER 0.91
+BULK_MOD_WATER 0.91
+VP_OIL 0.91
+VS_OIL 0.907
+Rho_OIL 0.866
+AI_OIL 0.91
+SI_OIL 0.907
+VPVS_OIL 0.91
+MU_RHO_OIL 0.907
+LAMBDA_RHO_OIL 0.91
+BULK_MOD_OIL 0.91
+VP_GAS 0.91
+VS_GAS 0.907
+Rho_GAS 0.866
+AI_GAS 0.91
+SI_GAS 0.907
+VPVS_GAS 0.91
+MU_RHO_GAS 0.907
+LAMBDA_RHO_GAS 0.91
+BULK_MOD_GAS 0.91
+AI_DIFF_GAS_WATER 0.91
+VP_DIFF_GAS_WATER 0.91
+
+🧪 OUTPUT STATS
+PR mean/min/max 0.272 -0.062 0.405
+AI mean/min/max 10756.53 5849.66 16388.416
+SI mean/min/max 6076.104 2988.838 9167.77
+VPVS mean/min/max 1.827 1.375 2.506
+MU_RHO mean/min/max 14.98 4.962 31.414
+SHEAR_MOD mean/min/max 14.98 4.962 31.414
+LAMBDA_RHO mean/min/max 15.826 -2.131 52.719
+BULK_MOD mean/min/max 25.894 10.252 66.652
+YOUNG_MOD mean/min/max 37.35 13.549 75.479
+VP_WATER mean/min/max 4.19 3.03 5.581
+VS_WATER mean/min/max 2.517 1.563 3.703
+Rho_WATER mean/min/max 2.26 1.411 2.707
+AI_WATER mean/min/max 9.527 5.694 13.948
+SI_WATER mean/min/max 5.724 2.961 9.131
+VPVS_WATER mean/min/max 1.681 1.406 2.282
+MU_RHO_WATER mean/min/max 0.0 0.0 0.0
+LAMBDA_RHO_WATER mean/min/max 0.0 -0.0 0.0
+BULK_MOD_WATER mean/min/max 20.608 10.888 44.129
+VP_OIL mean/min/max 4.072 2.906 5.659
+VS_OIL mean/min/max 2.539 1.591 3.725
+Rho_OIL mean/min/max 2.224 1.394 2.692
+AI_OIL mean/min/max 9.096 4.999 13.518
+SI_OIL mean/min/max 5.676 2.939 9.127
+VPVS_OIL mean/min/max 1.618 1.271 2.276
+MU_RHO_OIL mean/min/max 0.0 0.0 0.0
+LAMBDA_RHO_OIL mean/min/max 0.0 -0.0 0.0
+BULK_MOD_OIL mean/min/max 17.766 4.595 43.86
+VP_GAS mean/min/max 3.999 0.989 5.972
+VS_GAS mean/min/max 2.618 1.693 3.797
+Rho_GAS mean/min/max 2.107 1.32 2.673
+AI_GAS mean/min/max 8.382 1.36 13.026
+SI_GAS mean/min/max 5.514 2.689 9.112
+VPVS_GAS mean/min/max 1.542 0.468 2.273
+MU_RHO_GAS mean/min/max 0.0 0.0 0.0
+LAMBDA_RHO_GAS mean/min/max 0.0 -0.0 0.0
+BULK_MOD_GAS mean/min/max 14.33 -18.001 43.687
+AI_DIFF_GAS_WATER mean/min/max -1.145 -7.271 -0.282
+VP_DIFF_GAS_WATER mean/min/max -0.191 -3.367 0.43
+
+🧪 PHYSICS CHECK
+vp_gt_vs_fraction 1.0
+bulk_positive_fraction 1.0
+bulk_mean_GPa 25.893532502363414
+bulk_vs_shear_ratio_mean 1.8633593631044272
+bulk_shear_ratio_valid_fraction 0.09037804474815386
+pr_valid_fraction 1.0
+phi_range_valid_fraction 1.0
+vpvs mean: 1.8271155431174113
+AI drop gas: True
+bulk softening gas: True
+
+🧪 RANGE CHECK DETAIL
+vp_range True
+vs_range True
+rho_range True
+
+🧪 UNIT QC
+
+input curves:
+vp_curve: DTCO
+vs_curve: DTSM
+rho_curve: RHOB
+phi_curve: NPHI
+
+selected units:
+vp_input_type: Slowness
+vp_unit: us/ft
+vs_input_type: Slowness
+vs_unit: us/ft
+rho_unit: g/cc
+phi_unit: pu
+
+standard units:
+vp: m/s
+vs: m/s
+rho: g/cc
+phi: fraction
+elastic_modulus: GPa
+
+value stats after conversion:
+vp_mps: {'mean': 3970.006296806304, 'min': 2732.6960628735264, 'max': 5925.165624708407, 'n_null': 7944}
+vs_mps: {'mean': 2210.0070218858923, 'min': 1373.4573951082748, 'max': 3662.431479607899, 'n_null': 7917}
+rho_gcc: {'mean': 2.534278194888179, 'min': 1.4423, 'max': 3.0358, 'n_null': 7821}
+phi_fraction: {'mean': 0.18541919069767443, 'min': 0.0104, 'max': 0.5019, 'n_null': 7783}
+
+output units:
+PR: ratio
+AI: m/s*g/cc
+SI: m/s*g/cc
+VPVS: ratio
+MU_RHO: GPa
+SHEAR_MOD: GPa
+LAMBDA_RHO: GPa
+BULK_MOD: GPa
+YOUNG_MOD: GPa
+VP_WATER: m/s
+VS_WATER: m/s
+Rho_WATER: g/cc
+AI_WATER: m/s*g/cc
+SI_WATER: m/s*g/cc
+VPVS_WATER: ratio
+MU_RHO_WATER: GPa
+LAMBDA_RHO_WATER: GPa
+BULK_MOD_WATER: GPa
+VP_OIL: m/s
+VS_OIL: m/s
+Rho_OIL: g/cc
+AI_OIL: m/s*g/cc
+SI_OIL: m/s*g/cc
+VPVS_OIL: ratio
+MU_RHO_OIL: GPa
+LAMBDA_RHO_OIL: GPa
+BULK_MOD_OIL: GPa
+VP_GAS: m/s
+VS_GAS: m/s
+Rho_GAS: g/cc
+AI_GAS: m/s*g/cc
+SI_GAS: m/s*g/cc
+VPVS_GAS: ratio
+MU_RHO_GAS: GPa
+LAMBDA_RHO_GAS: GPa
+BULK_MOD_GAS: GPa
+AI_DIFF_GAS_WATER: m/s*g/cc
+VP_DIFF_GAS_WATER: m/s
+
+🧪 ADVANCED SETTINGS
+depth_column None
+fillna_method None
+overwrite_existing False
+fillna_applied False
+row_count 9073
+fillna_impact {'vp_null_before': 0.8755648627796759, 'vp_null_after': 0.8755648627796759, 'vs_null_before': 0.8725890003306513, 'vs_null_after': 0.8725890003306513, 'rho_null_before': 0.8620081560674528, 'rho_null_after': 0.8620081560674528}
+overlap_depth_window {'overlap_index_min': np.int64(7946), 'overlap_index_max': np.int64(8789), 'overlap_n_rows': 820, 'overlap_fraction': 0.09037804474815386}
+
+🧪 SENSITIVITY CHECK
+AI diff gas-water mean: -1.1446764097802808
+VP diff gas-water mean: -0.1909731545366456
+
+⚠️ WARNINGS
+LOW VP-VS-RHO OVERLAP

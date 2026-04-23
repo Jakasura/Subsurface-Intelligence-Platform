@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+
+# environment
+.env
+
+# OS files
+.DS_Store
+Thumbs.db
+Demo Files/ 

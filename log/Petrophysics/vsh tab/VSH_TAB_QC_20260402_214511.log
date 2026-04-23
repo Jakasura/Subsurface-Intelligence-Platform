@@ -1,0 +1,31 @@
+
+======================================================================
+🧠 VSH_TAB_QC DEBUG REPORT
+======================================================================
+
+🧪 BASIC QC
+Data shape: (9073, 25)
+GR NaN: 1586
+GR Inf: 0
+GR min/max: 5.0321 198.6361
+GR_min: 11.1855
+GR_max: 101.71406999999999
+
+🧪 IGR CHECK
+IGR min/max: 0.0 1.0
+
+⚠️ No VSH column provided (calculation mode only)
+
+🧪 METHOD CHECK
+Method: Linear
+Expected behavior: Linear scaling
+
+🧪 DEPTH QC
+Depth min/max: 579.5 5115.5
+Non-monotonic depth: 0
+
+🧪 ALIGNMENT CHECK
+First 5 GR: [nan nan nan nan nan]
+
+✅ VSH TAB QC COMPLETED
+======================================================================

@@ -1,0 +1,4 @@
+*.sgy filter=lfs diff=lfs merge=lfs -text
+*.segy filter=lfs diff=lfs merge=lfs -text
+*.las filter=lfs diff=lfs merge=lfs -text
+*.csv filter=lfs diff=lfs merge=lfs -text

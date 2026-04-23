@@ -1,0 +1,66 @@
+
+============================================================
+🚨 STRESS_PP_TAB DEBUG REPORT
+============================================================
+
+🧪 BASIC CHECK
+Depth shape: (9073,)
+SV shape: (9073,)
+PH shape: (9073,)
+
+🧪 NAN / INF CHECK
+NaN SV: 0
+NaN PH: 0
+Inf SV: 0
+Inf PH: 0
+
+🧪 DEPTH QC
+Depth min/max: 579.5 5115.5
+dz stats: 0.5 0.5 0.5
+Expected dz: 0.5
+
+🧪 SV CHECK
+SV min/max: 0.01222326 110.69377241850249
+SV gradient mean: 0.024400832246942023
+
+🧪 PH CHECK
+PH min/max: 5.684895 50.183055
+
+🧪 PHYSICS CONSISTENCY
+PH > SV violations: 776
+Example violations (first 5):
+Depth: [579.5 580.  580.5 581.  581.5]
+PH: [5.684895 5.6898   5.694705 5.69961  5.704515]
+SV: [0.01222326 0.02444652 0.03666978 0.04889304 0.0611163 ]
+
+🧪 PP DEBUG CORE
+PP NaN count: 7944
+PP Inf count: 0
+Bad PP count: 7944
+Example bad depth: [579.5 580.  580.5 581.  581.5 582.  582.5 583.  583.5 584. ]
+SV at bad: [0.01222326 0.02444652 0.03666978 0.04889304 0.0611163  0.07333956
+ 0.08556282 0.09778608 0.11000934 0.1222326 ]
+PH at bad: [5.684895 5.6898   5.694705 5.69961  5.704515 5.70942  5.714325 5.71923
+ 5.724135 5.72904 ]
+
+🧪 PP CHECK
+PP min/max: 44.807175 64.64522226632468
+PP > SV violations: 0
+PP ≤ SV ratio: 1.0
+
+🧪 RHOB CHECK
+RHOB NaN count: 0
+RHOB Inf count: 0
+RHOB min/max: 1442.3 3035.8
+RHOB too low: 4
+RHOB too high: 0
+RHOB valid ratio: 0.9995591314890334
+
+🧪 ALIGNMENT CHECK
+First 5 SV: [0.01222326 0.02444652 0.03666978 0.04889304 0.0611163 ]
+First 5 PH: [5.684895 5.6898   5.694705 5.69961  5.704515]
+Last 5 SV: [110.63985224 110.65340133 110.66691362 110.68034302 110.69377242]
+Last 5 PH: [50.163435 50.16834  50.173245 50.17815  50.183055]
+
+✅ QC COMPLETED
+============================================================

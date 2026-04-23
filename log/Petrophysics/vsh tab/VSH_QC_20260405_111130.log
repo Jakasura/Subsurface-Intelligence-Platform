@@ -1,0 +1,44 @@
+
+======================================================================
+🧠 VSH_TAB_QC DEBUG REPORT
+======================================================================
+
+🧪 BASIC QC
+Data shape: (29754, 18)
+GR NaN: 1637
+GR Inf: 0
+GR min/max: 2.7661 304.3337
+GR_min: 12.74656
+GR_max: 128.33267999999995
+
+🧪 IGR CHECK
+IGR min/max: 0.0 1.0
+
+🧪 VSH QC
+VSH NaN: 1637
+VSH min/max: 0.000333555703802535 0.9970059880239521
+VSH outside [0-1]: 0
+⚠️ Too many invalid Vshale values
+
+🧪 METHOD CHECK
+Method: Steiber
+Expected behavior: Hyperbolic model
+
+🧪 DEPTH QC
+Depth min/max: 102.1568 4636.514
+Non-monotonic depth: 0
+
+🧪 GR-VSH RELATIONSHIP
+GR-VSH correlation: 0.9344670686196883
+
+🧪 DISTRIBUTION QC
+Mean VSH: 0.3213145502285319
+Std VSH: 0.2517312059141633
+Shale-dominated ratio (>0.5): 0.1665994488136049
+
+🧪 ALIGNMENT CHECK
+First 5 GR: [5.3274 5.8235 6.5228 7.2285 9.502 ]
+First 5 VSH: [0.00033356 0.00033356 0.00033356 0.00033356 0.00033356]
+
+✅ VSH TAB QC COMPLETED
+======================================================================

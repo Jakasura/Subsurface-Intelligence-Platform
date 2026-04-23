@@ -1,0 +1,38 @@
+
+============================================================
+🚨 PERMEABILITY_QC DEBUG REPORT
+============================================================
+
+🧪 BASIC CHECK
+Depth shape: (9073,)
+Perm shape: (9073,)
+
+🧪 NAN / INF CHECK
+NaN Perm: 8271
+Inf Perm: 0
+
+🧪 PHYSICAL RANGE CHECK
+Perm min/max: 0.001 100000.0
+Negative perm values: 0
+Extreme perm (>10000 mD): 266
+
+🧪 LOG DISTRIBUTION CHECK
+log10 perm min/max: -3.0 5.0
+⚠️ Very high permeability detected (>10,000 mD)
+
+🧪 PHI-PERM CONSISTENCY CHECK
+Phi-Perm correlation: 0.8649710995651869
+
+🧪 SW-PERM CHECK
+Sw-Perm correlation: -0.8584018332790002
+
+🧪 DEPTH CHECK
+Depth range: 579.5 5115.5
+dz median: 0.5
+
+🧪 SNAPSHOT
+Perm first 5: [nan nan nan nan nan]
+Perm last 5: [nan nan nan nan nan]
+
+✅ QC COMPLETED
+============================================================

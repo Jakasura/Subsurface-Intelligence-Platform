@@ -1,0 +1,27 @@
+
+============================================================
+🚨 POROSITY_QC DEBUG REPORT
+============================================================
+
+🧪 BASIC CHECK
+Depth shape: (35007,)
+PHI shape: (35007,)
+
+🧪 DEPTH QC (LAS ORIGINAL)
+Depth min/max: 1549.6032 7113.1176
+dz stats: 0.15239999999994325 0.15239999999994325 227.68560000000025
+
+🧪 NAN / INF CHECK
+NaN PHI: 17810
+Inf PHI: 0
+Bad PHI count: 17810
+Example bad values: [nan nan nan nan nan nan nan nan nan nan]
+
+🧪 PHI PHYSICAL CHECK
+PHI min/max: 6.060606060591936e-05 0.8787878787878788
+Negative PHI: 0
+PHI > 1: 0
+PHI gradient mean: -0.0013482006424469708
+
+✅ QC COMPLETED
+============================================================

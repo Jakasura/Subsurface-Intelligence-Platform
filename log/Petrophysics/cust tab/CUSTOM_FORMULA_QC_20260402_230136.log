@@ -1,0 +1,32 @@
+
+============================================================
+🚨 New DEBUG REPORT
+============================================================
+
+🧪 BASIC CHECK
+Depth shape: (9073,)
+Result shape: (9073,)
+
+🧪 NAN / INF CHECK
+NaN result: 1586
+Inf result: 0
+
+🧪 RANGE CHECK
+Result min/max: 0.0 2.0
+
+🧪 PHYSICAL SANITY CHECK
+Std deviation: 0.5090174941025267
+
+🧪 DEPTH CHECK
+Depth min/max: 579.5 5115.5
+dz median: 0.5
+
+🧪 SNAPSHOT
+First 5 values: [nan nan nan nan nan]
+Last 5 values: [nan nan nan nan nan]
+
+🧪 BASE CURVE CHECK
+⚠️ Could not evaluate correlation for VShale_Linear
+
+✅ QC COMPLETED
+============================================================

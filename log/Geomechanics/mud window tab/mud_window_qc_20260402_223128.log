@@ -1,0 +1,180 @@
+
+============================================================
+🪟 MUD_WINDOW_QC DEBUG REPORT
+============================================================
+
+🧪 BASIC CHECK
+Depth: (9073,)
+Sv: (9073,)
+PP: (9073,)
+UCS: (9073,)
+
+🧪 NAN / INF CHECK
+Sv NaN: 0
+PP NaN: 7944
+UCS NaN: 8261
+
+🧪 DEPTH QC
+Depth min/max: 579.5 5115.5
+Median dz: 0.5
+
+🧪 STRESS CHECK
+Sv min/max: 0.01222326 110.69377241850249
+PP min/max: 44.807175 64.64522226632468
+PP > Sv violations: 0
+
+🧪 MUD WINDOW CHECK
+Mud window min/max: -70.60304224062963 -19.71978707147965
+Mean mud window: -37.55500159803643
+Narrow window (<1 ppg equivalent pressure): 812
+Example depths (narrow): [4552.5 4553.  4553.5 4554.  4554.5]
+
+🧪 COLLAPSE CHECK
+Collapse min/max: 81.63233578915478 118.40752821039132
+Collapse < PP violations: 0
+
+🧪 FRACTURE CHECK
+Fracture min/max: 45.807175 65.64522226632468
+Fracture < Collapse violations: 812
+
+🧪 MUD WEIGHT CHECK
+MW Collapse min/max: 14.744999283238885 21.19115191534987
+MW Fracture min/max: 8.517846203229645 11.226766132153855
+MW Window mean: -6.679342270012721
+Narrow MW window: 812
+Example MW depths: [4552.5 4553.  4553.5 4554.  4554.5]
+
+🧪 HORIZONTAL STRESS CHECK
+Shmin min/max: 62.1240049526572 78.7904043586152
+Shmax min/max: 170.11190448643526 228.1233954525664
+Shmax < Shmin violations: 0
+
+🧪 ALIGNMENT CHECK
+First 5 Collapse: [nan nan nan nan nan]
+First 5 Fracture: [nan nan nan nan nan]
+First 5 PP: [nan nan nan nan nan]
+Last 5 Collapse: [nan nan nan nan nan]
+Last 5 Fracture: [nan nan nan nan nan]
+
+✅ QC COMPLETED
+============================================================
+
+============================================================
+🪟 MUD_WINDOW_QC DEBUG REPORT
+============================================================
+
+🧪 BASIC CHECK
+Depth: (9073,)
+Sv: (9073,)
+PP: (9073,)
+UCS: (9073,)
+
+🧪 NAN / INF CHECK
+Sv NaN: 0
+PP NaN: 7944
+UCS NaN: 8261
+
+🧪 DEPTH QC
+Depth min/max: 579.5 5115.5
+Median dz: 0.5
+
+🧪 STRESS CHECK
+Sv min/max: 0.01222326 110.69377241850249
+PP min/max: 44.807175 64.64522226632468
+PP > Sv violations: 0
+
+🧪 MUD WINDOW CHECK
+Mud window min/max: -70.60304224062963 -19.71978707147965
+Mean mud window: -37.55500159803643
+Narrow window (<1 ppg equivalent pressure): 812
+Example depths (narrow): [4552.5 4553.  4553.5 4554.  4554.5]
+
+🧪 COLLAPSE CHECK
+Collapse min/max: 81.63233578915478 118.40752821039132
+Collapse < PP violations: 0
+
+🧪 FRACTURE CHECK
+Fracture min/max: 45.807175 65.64522226632468
+Fracture < Collapse violations: 812
+
+🧪 MUD WEIGHT CHECK
+MW Collapse min/max: 14.744999283238885 21.19115191534987
+MW Fracture min/max: 8.517846203229645 11.226766132153855
+MW Window mean: -6.679342270012721
+Narrow MW window: 812
+Example MW depths: [4552.5 4553.  4553.5 4554.  4554.5]
+
+🧪 HORIZONTAL STRESS CHECK
+Shmin min/max: 62.1240049526572 78.7904043586152
+Shmax min/max: 170.11190448643526 228.1233954525664
+Shmax < Shmin violations: 0
+
+🧪 ALIGNMENT CHECK
+First 5 Collapse: [nan nan nan nan nan]
+First 5 Fracture: [nan nan nan nan nan]
+First 5 PP: [nan nan nan nan nan]
+Last 5 Collapse: [nan nan nan nan nan]
+Last 5 Fracture: [nan nan nan nan nan]
+
+✅ QC COMPLETED
+============================================================
+
+============================================================
+🪟 MUD_WINDOW_QC DEBUG REPORT
+============================================================
+
+🧪 BASIC CHECK
+Depth: (9073,)
+Sv: (9073,)
+PP: (9073,)
+UCS: (9073,)
+
+🧪 NAN / INF CHECK
+Sv NaN: 0
+PP NaN: 7944
+UCS NaN: 8261
+
+🧪 DEPTH QC
+Depth min/max: 579.5 5115.5
+Median dz: 0.5
+
+🧪 STRESS CHECK
+Sv min/max: 0.01222326 110.69377241850249
+PP min/max: 44.807175 64.64522226632468
+PP > Sv violations: 0
+
+🧪 MUD WINDOW CHECK
+Mud window min/max: -70.60304224062963 -19.71978707147965
+Mean mud window: -37.55500159803643
+Narrow window (<1 ppg equivalent pressure): 812
+Example depths (narrow): [4552.5 4553.  4553.5 4554.  4554.5]
+
+🧪 COLLAPSE CHECK
+Collapse min/max: 81.63233578915478 118.40752821039132
+Collapse < PP violations: 0
+
+🧪 FRACTURE CHECK
+Fracture min/max: 45.807175 65.64522226632468
+Fracture < Collapse violations: 812
+
+🧪 MUD WEIGHT CHECK
+MW Collapse min/max: 14.744999283238885 21.19115191534987
+MW Fracture min/max: 8.517846203229645 11.226766132153855
+MW Window mean: -6.679342270012721
+Narrow MW window: 812
+Example MW depths: [4552.5 4553.  4553.5 4554.  4554.5]
+
+🧪 HORIZONTAL STRESS CHECK
+Shmin min/max: 62.1240049526572 78.7904043586152
+Shmax min/max: 170.11190448643526 228.1233954525664
+Shmax < Shmin violations: 0
+
+🧪 ALIGNMENT CHECK
+First 5 Collapse: [nan nan nan nan nan]
+First 5 Fracture: [nan nan nan nan nan]
+First 5 PP: [nan nan nan nan nan]
+Last 5 Collapse: [nan nan nan nan nan]
+Last 5 Fracture: [nan nan nan nan nan]
+
+✅ QC COMPLETED
+============================================================

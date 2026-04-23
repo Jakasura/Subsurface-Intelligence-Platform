@@ -1,0 +1,53 @@
+
+============================================================
+🧱 ROCK_PROPERTIES_QC DEBUG REPORT
+============================================================
+
+🧪 BASIC CHECK
+Depth shape: (9073,)
+RHOB shape: (9073,)
+DT shape: (9073,)
+
+🧪 NAN / INF CHECK
+RHOB NaN: 7821
+DT NaN: 7944
+RHOB Inf: 0
+DT Inf: 0
+
+🧪 DEPTH QC
+Depth min/max: 579.5 5115.5
+dz median: 0.5
+
+🧪 RHOB CHECK
+RHOB min/max: 1442.3 3035.8
+RHOB physical violations: 4
+
+🧪 DT CHECK
+DT min/max: 51.4416 111.5382
+DT physical violations: 0
+
+🧪 YOUNG CHECK
+Young min/max: 16.435489016573822 81.05423439427328
+Young QC flagged: 6
+Example QC depths: [4590.  4765.  4914.5 4915.  4915.5 4953.5]
+
+🧪 UCS CHECK
+UCS min/max: 54.36268544889148 289.8406041900826
+Negative UCS: 0
+UCS QC flagged: 812
+
+🧪 Vp CHECK
+Vp min/max: 2732.6960628735264 5925.165624708407
+
+🧪 Vs CHECK
+Vs min/max: 1579.593099926894 3424.951228155149
+
+🧪 VP/VS CONSISTENCY
+Vs >= Vp violations: 0
+
+🧪 LITHOLOGY CHECK
+Classes: ['Carbonate' 'Sandstone' 'Unknown']
+Unknown count: 8658
+
+✅ QC COMPLETED
+============================================================

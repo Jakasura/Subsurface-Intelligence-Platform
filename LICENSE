@@ -1,0 +1,52 @@
+📄 Subsurface Intelligence Platform – License Agreement
+====================================================
+
+Copyright (c) 2026 Jakasura Leandro Tarigan
+
+1. **Definitions**
+   For the purpose of this agreement:
+   “Software” refers to the Subsurface Intelligence Platform, including all source code, modules, Streamlit application, interfaces, and associated documentation.
+   “Platform” refers to the running deployed instance of the Software.
+   “User” refers to any individual or organization accessing or using the Software or Platform.
+
+2. **Usage**
+   This Software and associated materials are provided for internal, non-commercial use only, unless otherwise explicitly authorized in writing by the copyright holder.
+   Users may access and use the Platform for:
+      Internal analysis and research purposes
+      Educational or evaluation purposes within an organization
+      Non-commercial geoscience, engineering, or data processing workflows
+
+3. **Restrictions**
+   Without prior written permission from the copyright holder, Users are strictly prohibited from:
+      Redistributing, reselling, leasing, sublicensing, or publishing the Software or Platform in whole or in part
+      Deploying the Software as a commercial service, SaaS, or external product
+      Modifying the Software for external commercial use or redistribution
+      Reverse engineering, decompiling, or disassembling the Software for commercial advantage
+      Removing or altering any copyright, attribution, or ownership notices
+
+4. **Modifications**
+   Internal modifications for personal or organizational use are permitted, provided they remain within the scope of this license.
+   Any derivative works, forks, or extended versions of the Software remain subject to this License unless explicitly authorized otherwise in writing by the copyright holder.
+
+5. **Data Responsibility**
+   Users are solely responsible for:
+      The accuracy, legality, and integrity of all input data used within the Platform
+   Ensuring that any imported datasets (e.g., seismic, well logs, trajectories, or interpreted results) comply with applicable laws and organizational policies
+
+6. **Disclaimer**
+   The Software is provided “as is”, without warranty of any kind, express or implied.
+   The developer makes no guarantees regarding:
+      Accuracy or completeness of results
+      Fitness for any specific purpose, including but not limited to engineering, subsurface interpretation, or operational decision-making
+      Reliability in safety-critical, financial, or production environments
+      The developer shall not be held liable for any damages, data loss, or decisions made based on the use of this Software.
+
+7. **Termination**
+   This license is automatically terminated if any of the terms above are violated. Upon termination, all rights granted under this agreement shall immediately cease.
+
+8. **Contact**
+   For licensing inquiries, commercial use requests, or redistribution permissions, 
+   contact: Jakasura Leandro Tarigan – jakasura.tarigan@gmail.com
+
+9. **Acceptance**
+   By using, accessing, or interacting with this Software or Platform, you acknowledge that you have read, understood, and agreed to be bound by the terms of this License Agreement.

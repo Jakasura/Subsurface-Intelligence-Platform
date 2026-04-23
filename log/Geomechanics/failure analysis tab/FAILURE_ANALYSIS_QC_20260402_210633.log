@@ -1,0 +1,34 @@
+
+======================================================================
+⚖️ FAILURE_ANALYSIS_QC DEBUG REPORT
+======================================================================
+
+🧪 INPUT VALIDATION
+Min/Max checks OK (scalar mode)
+
+🧪 STRESS ORDER CHECK
+σ1 ≥ σ2 ≥ σ3: True
+
+🧪 ZOBACK CONSISTENCY
+Computed Shmin: 6600.0
+Computed SHmax: 34100.0
+Effective vertical stress: 6600.0
+
+🧪 MUD PRESSURE CHECK
+
+🧪 FAILURE WINDOW CHECK
+Fracture margin (Sv - Pp): 6600.0
+
+🧪 MOHR–COULOMB CHECK
+Shear strength estimate: 6464.101615137754
+σ1 applied: 11000.0
+Failure condition: True
+
+🧪 WELLBORE BREAKOUT QC
+ℹ️ No breakout assumption
+
+🧪 STABILITY INDEX
+Stability index: 0.23999999999127272
+
+✅ FAILURE ANALYSIS QC COMPLETED
+======================================================================
