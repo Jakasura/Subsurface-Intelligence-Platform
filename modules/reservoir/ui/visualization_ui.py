@@ -4,6 +4,15 @@ from modules.reservoir.core.uncertainty import compute_percentiles
 from utils.render_cards import render_cards
 from modules.reservoir.visualization.montecarlo_plots import plot_histogram, plot_overlay_histogram
 
+def register_fig(key, fig, tags=None):
+    if "fig_registry" not in st.session_state:
+        st.session_state["fig_registry"] = {}
+
+    st.session_state["fig_registry"][key] = {
+        "figure": fig,
+        "tags": tags or []
+    }
+
 def render_visualization_ui(df):
 
     df = st.session_state.get("mc_df")
@@ -73,10 +82,13 @@ def render_visualization_ui(df):
         # =========================
         # HISTOGRAM
         # =========================
-        st.plotly_chart(
-            plot_histogram(df_sc, percentiles, sc_name, column=column),
-            use_container_width=True,
-            key=f"{column}_histogram_single"
+        fig_hist = plot_histogram(df_sc, percentiles, sc_name, column=column)
+        st.plotly_chart(fig_hist, use_container_width=True)
+
+        register_fig(
+            key=f"mc_hist_{sc_name}_{metric}",
+            fig=fig_hist,
+            tags=["mc", "hist", metric, sc_name]
         )
 
     # =====================================================
@@ -123,9 +135,13 @@ def render_visualization_ui(df):
         # =========================
         df_cmp = df[df["scenario"].isin(compare)]
 
-        st.plotly_chart(
-            plot_overlay_histogram(df_cmp, column=column),
-            use_container_width=True
+        fig_overlay = plot_overlay_histogram(df_cmp, column=column)
+        st.plotly_chart(fig_overlay, use_container_width=True)
+
+        register_fig(
+            key=f"mc_overlay_{metric}_{'_'.join(compare)}",
+            fig=fig_overlay,
+            tags=["mc", "overlay", metric] + compare
         )
 
     st.divider()
@@ -134,13 +150,21 @@ def render_visualization_ui(df):
     # =====================================================
     st.subheader("📊 Sensitivity Analysis")
     if viz_mode == "Single Scenario":
-        fig = plot_tornado(df_sc, sc_name, column=column)
-        st.plotly_chart(fig, use_container_width=False)
-
+        fig_tornado = plot_tornado(df_sc, sc_name, column=column)
+        st.plotly_chart(fig_tornado, use_container_width=False)
+        st.session_state[f"fig_tornado_{sc_name}"] = fig_tornado
     else:
-
+        fig_tornado_bundle = {}
         for sc in compare:
+
             df_sc = df[df["scenario"] == sc]
             st.markdown(f"### 🧪 {sc}")
             fig = plot_tornado(df_sc, sc, column=column)
+
             st.plotly_chart(fig, use_container_width=False)
+
+            register_fig(
+                key=f"tornado_{metric}_{sc}",
+                fig=fig,
+                tags=["tornado", metric, sc]
+            )

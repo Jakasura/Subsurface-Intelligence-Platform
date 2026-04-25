@@ -1,6 +1,17 @@
 import plotly.graph_objects as go
 
-def plot_dca_rate(t, rate):
+def build_dca_context(source, model, scenario=None, qi_mode=None):
+
+    model_label = model.title()
+
+    if source == "From Monte Carlo":
+        return f"{model_label} | From Monte Carlo | {scenario} | {qi_mode}"
+    
+    return f"{model_label} | Manual"
+
+def plot_dca_rate(t, rate, model="exponential", source="Manual", scenario=None, qi_mode=None):
+
+    context = build_dca_context(source, model, scenario, qi_mode)
 
     fig = go.Figure()
 
@@ -14,7 +25,7 @@ def plot_dca_rate(t, rate):
 
     fig.update_layout(
         title=dict(
-            text="Production Rate Decline",
+            text=f"Production Rate - {context}",
             x=0.5,
             xanchor="center",
             font=dict(size=16, color="#ef4444")
@@ -48,7 +59,9 @@ def plot_dca_rate(t, rate):
 
     return fig
 
-def plot_dca_cum(t, cum):
+def plot_dca_cum(t, cum, model="exponential", source="Manual", scenario=None, qi_mode=None):
+
+    context = build_dca_context(source, model, scenario, qi_mode)
 
     fig = go.Figure()
 
@@ -62,7 +75,7 @@ def plot_dca_cum(t, cum):
 
     fig.update_layout(
         title=dict(
-            text="Cumulative Production",
+            text=f"Cumulative Production - {context}",
             x=0.5,
             xanchor="center",
             font=dict(size=16, color="#ef4444")

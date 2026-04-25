@@ -42,6 +42,7 @@ from modules.trajectory_new.trajectory_v2 import render_trajectory_tab
 from modules.log_display.main import render_log_display
 from modules.frm.render_frm import render_frm_tab
 from modules.export_v2 import export_data
+from modules.reservoir.main import render_reservoir
 
 
 # ======================================================
@@ -367,6 +368,7 @@ WORKFLOW_TABS = [
     "💾 EXPORT",
     "📡 TRAJECTORY",
     "🌊 SEISMIC",
+    "🛢️ RESERVOIR",
 ]
 
 if st.session_state.journey_started:
@@ -723,3 +725,13 @@ if st.session_state.journey_started:
                 st.info("⬇️ Upload seismic data (SEG-Y / numpy cube) to activate this module.")
             from modules.seismics.seismic import render_seismic_tab
             render_seismic_tab()
+
+    # ======================================================
+    # RESERVOIR TAB
+    # ======================================================
+    if "🛢️ RESERVOIR" in tab_map:
+        with tab_map["🛢️ RESERVOIR"]:
+
+            render_section_title("Reservoir Engineering")
+
+            render_reservoir()

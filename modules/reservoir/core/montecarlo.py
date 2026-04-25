@@ -1,8 +1,9 @@
 import numpy as np
 import pandas as pd
 
-from modules.reservoir.core.volumetrics import calculate_oiip
 from modules.reservoir.core.fluid import standing_bo
+
+from modules.reservoir.core.scenario_router import route_by_fluid_type
 
 
 def compute_qi_radial(k, h, dp, mu, rw, re, skin):
@@ -25,49 +26,92 @@ def compute_qi_radial(k, h, dp, mu, rw, re, skin):
     return q
 
 
-def run_monte_carlo(n, ranges, fluid):
+def safe_range(r):
+    if not isinstance(r, (tuple, list)) or len(r) != 2:
+        return (0.0, 0.0)
+    if r[0] is None or r[1] is None:
+        return (0.0, 0.0)
+    return (float(r[0]), float(r[1]))
 
+def run_monte_carlo(n, ranges, scenario):
     results = []
+
+    fluid_system = scenario["fluid_system"]
 
     for _ in range(n):
 
         # =========================
         # RESERVOIR
         # =========================
-        area = np.random.uniform(*ranges["area"])
-        h = np.random.uniform(*ranges["thickness"])
-        phi = np.random.uniform(*ranges["porosity"])
-        sw = np.random.uniform(*ranges["sw"])
-        ntg = np.random.uniform(*ranges["ntg"])
-        rf = np.random.uniform(*ranges["rf"]) if "rf" in ranges else None
+        area = np.random.uniform(*safe_range(ranges["area"]))
+        h = np.random.uniform(*safe_range(ranges["thickness"]))
+        phi = np.random.uniform(*safe_range(ranges["porosity"]))
+        sw = np.random.uniform(*safe_range(ranges["sw"]))
+        ntg = np.random.uniform(*safe_range(ranges["ntg"]))
 
         # =========================
-        # FLUID
+        # FLUID (OIL / GAS BASE)
         # =========================
-        api = np.random.uniform(*ranges["api"])
-        rs = np.random.uniform(*ranges["rs"])
-        gamma_g = np.random.uniform(*ranges["gas_sg"])
-        temp = np.random.uniform(*ranges["temp"])
+        if "api" in ranges:
+            api = np.random.uniform(*safe_range(ranges["api"]))
+        else:
+            api = None
+        rs = np.random.uniform(*safe_range(ranges.get("rs", (0, 0))))
+        gamma_g = np.random.uniform(*safe_range(ranges.get("gas_sg", (0, 0))))
+        temp = np.random.uniform(*safe_range(ranges.get("temp", (0, 0))))
 
         # =========================
-        # BO
+        # BO / BG LOGIC
         # =========================
-        if "bo" in ranges:
-            bo = np.random.uniform(*ranges["bo"])
+        bo = None
+        bg = None
+        z = None
+
+        if api is None:
+            bo = 1.2  # fallback safe reservoir default
         else:
             bo = standing_bo(rs, gamma_g, api, temp)
 
-        # =========================
-        # OIIP
-        # =========================
-        oiip = calculate_oiip(area, h, phi, sw, ntg, bo)
+        if fluid_system in ["gas", "gas_oil"]:
+            bg = np.random.uniform(*safe_range(ranges["bg"])) if "bg" in ranges else None
+            z = np.random.uniform(*safe_range(ranges["z"])) if "z" in ranges else None
 
         # =========================
-        # FLOW (OPTIONAL)
+        # BUILD R (STANDARDIZED INPUT)
+        # =========================
+        r = {
+            "area": area,
+            "thickness": h,
+            "porosity": phi,
+            "sw": sw,
+            "ntg": ntg,
+
+            "api": api,
+            "rs": rs,
+            "gas_sg": gamma_g,
+            "temp": temp,
+
+            "bo": bo,
+            "bg": bg,
+            "z": z,
+        }
+
+        # =========================
+        # FLUID MODEL ROUTING
+        # =========================
+        result = route_by_fluid_type(fluid_system, r)
+
+        # =========================
+        # FLOW (optional)
         # =========================
         qi = None
 
-        if all(k in ranges for k in ["permeability", "viscosity", "rw", "re", "skin"]):
+        required_flow = ["permeability", "viscosity", "rw", "re", "skin"]
+
+        if all(
+            k in ranges and isinstance(ranges[k], (tuple, list)) and len(ranges[k]) == 2
+            for k in required_flow
+        ):
 
             k_val = np.random.uniform(*ranges["permeability"])
             mu = np.random.uniform(*ranges["viscosity"])
@@ -75,28 +119,22 @@ def run_monte_carlo(n, ranges, fluid):
             re = np.random.uniform(*ranges["re"])
             skin = np.random.uniform(*ranges["skin"])
 
-            # pressure handling
+            dp = 1000  # default
+
             if "pressure" in ranges:
                 p_res = np.random.uniform(*ranges["pressure"])
-                p_wf = fluid.get("pwf", 1000) if fluid else 1000
-                dp = max(p_res - p_wf, 50)  # minimal drawdown
-            else:
-                dp = 1000  # fallback default
+                dp = max(p_res - (0.7 * p_res), 50)
 
             qi = compute_qi_radial(k_val, h, dp, mu, rw, re, skin)
 
         # =========================
-        # STORE RESULT
+        # STORE
         # =========================
         results.append({
-            "area": area,
-            "thickness": h,
-            "porosity": phi,
-            "sw": sw,
-            "ntg": ntg,
-            "rf": rf,
-            "bo": bo,
-            "oiip": oiip,
+            **r,
+            "oil": result.get("oil"),
+            "gas": result.get("gas"),
+            "total": result.get("total"),
             "qi": qi
         })
 

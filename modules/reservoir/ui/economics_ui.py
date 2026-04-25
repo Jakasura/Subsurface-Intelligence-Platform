@@ -3,10 +3,20 @@ import numpy as np
 import pandas as pd
 import numpy_financial as npf
 
-from modules.reservoir.visualization.economics_plots import plot_cashflow
+from modules.reservoir.visualization.economics_plots import plot_cashflow, plot_price_sensitivity
 from utils.render_cards import render_cards
 from utils.state_manager import get_result
 
+
+def register_fig(key, fig, tags=None):
+
+    if "fig_registry" not in st.session_state:
+        st.session_state["fig_registry"] = {}
+
+    st.session_state["fig_registry"][key] = {
+        "figure": fig,
+        "tags": tags or []
+    }
 
 def build_time(t_original, mode):
     t_original = np.array(t_original)
@@ -161,9 +171,15 @@ def render_economics_ui():
     # =========================
     st.markdown("### 📈 Cashflow Analysis")
 
-    fig = plot_cashflow(t, cashflow, payout_time)
-    st.plotly_chart(fig, use_container_width=True)
+    fig_cashflow = plot_cashflow(t, cashflow, payout_time, time_mode)
 
+    st.plotly_chart(fig_cashflow)
+
+    register_fig(
+        key=f"economics_cashflow_{time_mode.lower()}",
+        fig=fig_cashflow,
+        tags=["economics", "cashflow", time_mode]
+    )
     # =========================
     # TABLE
     # =========================
@@ -185,9 +201,9 @@ def render_economics_ui():
     # =========================
     # SENSITIVITY
     # =========================
-    if run_sensitivity:
-        st.markdown("### 📊 Price Sensitivity (NPV)")
+    fig_sens = None
 
+    if run_sensitivity:
         prices = np.linspace(oil_price * 0.5, oil_price * 1.5, 10)
         npvs = []
 
@@ -199,7 +215,19 @@ def render_economics_ui():
             dcf_tmp = cf / ((1 + discount) ** np.maximum(t_mid, 0))
             npvs.append(np.sum(dcf_tmp))
 
-        st.line_chart(pd.DataFrame({
-            "Price": prices,
-            "NPV": npvs
-        }).set_index("Price"))
+        fig_sens = plot_price_sensitivity(
+            prices,
+            npvs,
+            title=f"NPV Sensitivity ({time_mode})",
+            time_mode=time_mode
+        )
+
+        st.plotly_chart(fig_sens, use_container_width=True)
+
+    # 🔥 ALWAYS REGISTER (IMPORTANT)
+    if fig_sens is not None:
+        register_fig(
+            key=f"economics_sensitivity_{time_mode}",
+            fig=fig_sens,
+            tags=["economics", "sensitivity", time_mode]
+        )

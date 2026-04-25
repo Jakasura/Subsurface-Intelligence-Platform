@@ -16,6 +16,43 @@ from modules.reservoir.visualization.dca_plots import (
 from utils.state_manager import set_result
 from utils.render_cards import render_cards
 
+def build_dca_context(source, model, scenario=None, qi_mode=None):
+
+    model_label = model.title()
+
+    if source == "From Monte Carlo":
+        return f"{model_label} | From Monte Carlo | {scenario} | {qi_mode}"
+    
+    return f"{model_label} | Manual"
+
+def make_dca_key(metric, model, source, scenario=None, qi_mode=None):
+
+    base_source = "mc" if source == "From Monte Carlo" else "manual"
+
+    parts = [
+        "dca",
+        metric,
+        model,
+        base_source,
+        scenario,
+        qi_mode
+    ]
+
+    # buang None biar clean
+    parts = [p for p in parts if p]
+
+    return "_".join(parts)
+
+def register_fig(key, fig, tags=None):
+
+    if "fig_registry" not in st.session_state:
+        st.session_state["fig_registry"] = {}
+
+    st.session_state["fig_registry"][key] = {
+        "figure": fig,
+        "tags": tags or []
+    }
+
 def render_dca_ui():
 
     st.subheader("📉 Production Forecast (DCA)")
@@ -152,20 +189,62 @@ def render_dca_ui():
     # =========================
     # PLOTS
     # =========================
+    scenario = None
+    qi_mode = None
+
+    if source == "From Monte Carlo":
+        scenario = selected_sc
+        qi_mode = mode
+
+    fig_rate = plot_dca_rate(
+        t,
+        rate,
+        model=model,
+        source=source,
+        scenario=scenario,
+        qi_mode=qi_mode
+    )
+
+    fig_cum = plot_dca_cum(
+        t,
+        cum,
+        model=model,
+        source=source,
+        scenario=scenario,
+        qi_mode=qi_mode
+    )
+
     col1, col2 = st.columns(2)
     with col1:
         st.subheader("📉 Rate Forecast")
-        st.plotly_chart(
-            plot_dca_rate(t, rate),
-            use_container_width=False
-        )
+        st.plotly_chart(fig_rate)
     with col2:
         st.subheader("📈 Cumulative Production")
-        st.plotly_chart(
-            plot_dca_cum(t, cum),
-            use_container_width=False
-        )
+        st.plotly_chart(fig_cum)
 
+    register_fig(
+        key=make_dca_key(
+            "rate",
+            model,
+            source,
+            scenario,
+            qi_mode
+        ),
+        fig=fig_rate,
+        tags=["dca", "rate", model, source]
+    )
+
+    register_fig(
+        key=make_dca_key(
+            "cum",
+            model,
+            source,
+            scenario,
+            qi_mode
+        ),
+        fig=fig_cum,
+        tags=["dca", "cumulative", model, source]
+    )
     # =========================
     # TABLE
     # =========================

@@ -1,7 +1,7 @@
 import numpy as np
 import plotly.graph_objects as go
 
-def plot_cashflow(t, cashflow, payout_time=None):
+def plot_cashflow(t, cashflow, payout_time=None, time_mode="Match DCA"):
 
     cumulative = np.cumsum(cashflow)
 
@@ -25,7 +25,7 @@ def plot_cashflow(t, cashflow, payout_time=None):
 
         # 🔥 TITLE CENTER + STYLE
         title=dict(
-            text="Cashflow & Cumulative Analysis",
+            text=f"Cashflow & Cumulative Analysis ({time_mode})",
             x=0.5,  # 👈 CENTER
             xanchor="center",
             font=dict(
@@ -100,5 +100,61 @@ def plot_cashflow(t, cashflow, payout_time=None):
             line_color="yellow",
             annotation_text="Payout"
         )
+
+    return fig
+
+
+import numpy as np
+import plotly.graph_objects as go
+
+
+def plot_price_sensitivity(prices, npvs, title="NPV Sensitivity to Oil Price", time_mode="Match DCA"):
+    """
+    Plot NPV vs Oil Price sensitivity curve
+    """
+
+    fig = go.Figure()
+
+    # =========================
+    # LINE + MARKERS
+    # =========================
+    fig.add_trace(go.Scatter(
+        x=prices,
+        y=npvs,
+        mode="lines+markers",
+        line=dict(color="#3b82f6", width=2),
+        marker=dict(size=6),
+        name="NPV"
+    ))
+
+    # =========================
+    # ZERO REFERENCE
+    # =========================
+    fig.add_hline(
+        y=0,
+        line_dash="dash",
+        line_color="white"
+    )
+
+    # =========================
+    # LAYOUT
+    # =========================
+    fig.update_layout(
+        title=dict(
+            text=title,
+            x=0.5,
+            xanchor="center",
+            font=dict(size=16, color="#facc15")
+        ),
+        template="plotly_dark",
+        height=500,
+        width=750,
+        margin=dict(l=40, r=40, t=60, b=40),
+        xaxis_title="Oil Price ($/bbl)",
+        yaxis_title="NPV ($)"
+    )
+
+    fig.update_xaxes(showgrid=True, gridcolor="rgba(255,255,255,0.05)")
+    fig.update_yaxes(showgrid=True, gridcolor="rgba(255,255,255,0.05)")
 
     return fig
