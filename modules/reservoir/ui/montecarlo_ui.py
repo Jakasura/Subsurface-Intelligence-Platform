@@ -1,13 +1,15 @@
 import streamlit as st
 import pandas as pd
-from io import BytesIO
 import numpy as np
+from copy import deepcopy
 
 from modules.reservoir.core.montecarlo import run_monte_carlo
 from modules.reservoir.core.process_log_permeability import process_log_permeability
 from utils.render_cards import render_cards
 from modules.reservoir.core.process_log_porosity import process_log_porosity
 from utils.state_manager import get_df, get_meta, get_grouped_curve_options
+
+from modules.reservoir.core.excel_loader import generate_excel_template, load_scenarios_excel
 
 
 # =========================================================
@@ -28,28 +30,70 @@ def normalize_debug(d):
     return out
 
 def ensure_range(v):
-    if v is None:
-        return (0.0, 0.0)
 
+    # =========================
+    # NONE
+    # =========================
+    if v is None:
+        return None
+
+    # =========================
+    # TUPLE / LIST
+    # =========================
     if isinstance(v, (list, tuple)):
-        if len(v) == 2:
-            return (float(v[0]), float(v[1]))
+
+        if len(v) == 0:
+            return None
+
+        # ---------------------
+        # SINGLE VALUE
+        # ---------------------
         if len(v) == 1:
+
+            if v[0] is None or pd.isna(v[0]):
+                return None
+
             return (float(v[0]), float(v[0]))
+
+        # ---------------------
+        # RANGE VALUE
+        # ---------------------
+        if len(v) == 2:
+
+            a, b = v
+
+            if a is None or b is None:
+                return None
+
+            if pd.isna(a) or pd.isna(b):
+                return None
+
+            return (float(a), float(b))
+
+    # =========================
+    # SINGLE SCALAR
+    # =========================
+    if pd.isna(v):
+        return None
 
     return (float(v), float(v))
 
 def extract_ranges(container, final):
-    for k, v in container.items():
 
+    for k, v in container.items():
         if k in ["name", "desc", "flags"]:
             continue
 
         if isinstance(v, dict):
             for kk, vv in v.items():
-                final[kk] = ensure_range(vv)
+                rng = ensure_range(vv)
+                if rng is not None:
+                    final[kk] = rng
+
         else:
-            final[k] = ensure_range(v)
+            rng = ensure_range(v)
+            if rng is not None:
+                final[k] = rng
 
 def flatten_final_ranges(final):
     flat = {}
@@ -68,13 +112,6 @@ def flatten_final_ranges(final):
 
     return flat
 
-def safe_bool(v):
-    if v is None:
-        return False
-    if isinstance(v, float) and np.isnan(v):
-        return False
-    return bool(v)
-
 def safe_bool_int(v):
     if v in [True, 1, "1", "true", "TRUE"]:
         return True
@@ -84,6 +121,182 @@ def safe_bool_int(v):
         return bool(int(v))
     except:
         return False
+
+def safe_get(d, *keys, default=None):
+    """
+    Safe nested dict getter.
+
+    Example:
+    safe_get(s, "reservoir", "area")
+
+    Returns:
+        value if exists
+        default if missing
+    """
+    current = d
+
+    for k in keys:
+
+        if not isinstance(current, dict):
+            return default
+
+        if k not in current:
+            return default
+
+        current = current[k]
+
+    return current
+
+def flatten_scenario(s):
+
+    def pair(v):
+        if not isinstance(v, (list, tuple)):
+            return (None, None)
+
+        if len(v) != 2:
+            return (None, None)
+
+        return v[0], v[1]
+
+    area_min, area_max = pair(
+        safe_get(s, "reservoir", "area")
+    )
+
+    thickness_min, thickness_max = pair(
+        safe_get(s, "reservoir", "thickness")
+    )
+
+    porosity_min, porosity_max = pair(
+        safe_get(s, "reservoir", "porosity")
+    )
+
+    sw_min, sw_max = pair(
+        safe_get(s, "reservoir", "sw")
+    )
+
+    ntg_min, ntg_max = pair(
+        safe_get(s, "reservoir", "ntg")
+    )
+
+    rf_min, rf_max = pair(
+        safe_get(s, "reservoir", "rf")
+    )
+
+    perm_min, perm_max = pair(
+        safe_get(s, "flow", "permeability")
+    )
+
+    visc_min, visc_max = pair(
+        safe_get(s, "flow", "viscosity")
+    )
+
+    rw_min, rw_max = pair(
+        safe_get(s, "flow", "rw")
+    )
+
+    re_min, re_max = pair(
+        safe_get(s, "flow", "re")
+    )
+
+    skin_min, skin_max = pair(
+        safe_get(s, "flow", "skin")
+    )
+
+    api_min, api_max = pair(
+        safe_get(s, "fluid", "api")
+    )
+
+    rs_min, rs_max = pair(
+        safe_get(s, "fluid", "rs")
+    )
+
+    gas_sg_min, gas_sg_max = pair(
+        safe_get(s, "fluid", "gas_sg")
+    )
+
+    temp_min, temp_max = pair(
+        safe_get(s, "fluid", "temp")
+    )
+
+    bo_min, bo_max = pair(
+        safe_get(s, "fluid", "bo")
+    )
+
+    bg_min, bg_max = pair(
+        safe_get(s, "fluid", "bg")
+    )
+
+    z_min, z_max = pair(
+        safe_get(s, "fluid", "z")
+    )
+
+    return {
+
+        "name": s.get("name"),
+        "desc": s.get("desc"),
+        "fluid_system": s.get("fluid_system"),
+
+        "active": s.get("flags", {}).get("active", True),
+        "use_phi": s.get("flags", {}).get("use_phi", False),
+        "use_perm": s.get("flags", {}).get("use_perm", False),
+
+        # reservoir
+        "area_min": area_min,
+        "area_max": area_max,
+
+        "thickness_min": thickness_min,
+        "thickness_max": thickness_max,
+
+        "porosity_min": porosity_min,
+        "porosity_max": porosity_max,
+
+        "sw_min": sw_min,
+        "sw_max": sw_max,
+
+        "ntg_min": ntg_min,
+        "ntg_max": ntg_max,
+
+        "rf_min": rf_min,
+        "rf_max": rf_max,
+
+        # fluid
+        "api_min": api_min,
+        "api_max": api_max,
+
+        "rs_min": rs_min,
+        "rs_max": rs_max,
+
+        "gas_sg_min": gas_sg_min,
+        "gas_sg_max": gas_sg_max,
+
+        "temp_min": temp_min,
+        "temp_max": temp_max,
+
+        "bo_min": bo_min,
+        "bo_max": bo_max,
+
+        "bg_min": bg_min,
+        "bg_max": bg_max,
+
+        "z_min": z_min,
+        "z_max": z_max,
+
+        # flow
+        "permeability_min": perm_min,
+        "permeability_max": perm_max,
+
+        "viscosity_min": visc_min,
+        "viscosity_max": visc_max,
+
+        "rw_min": rw_min,
+        "rw_max": rw_max,
+
+        "re_min": re_min,
+        "re_max": re_max,
+
+        "skin_min": skin_min,
+        "skin_max": skin_max,
+    }
 
 # =========================================================
 # NORMALIZATION
@@ -144,183 +357,7 @@ def normalize_permeability(series, unit):
 
     return series
 
-# =========================================================
-# EXCEL TEMPLATE GENERATOR
-# =========================================================
-def generate_excel_template():
 
-    output = BytesIO()
-
-    with pd.ExcelWriter(output, engine="xlsxwriter") as writer:
-
-        # =========================
-        # SCENARIO TEMPLATE (NEW CORE)
-        # =========================
-        df_scen = pd.DataFrame({
-            "active": [1, 1],   # 🔥 NEW TOGGLE CONTROL
-            "name": ["Base Case", "Optimistic Case"],
-            "desc": ["Default scenario", "High quality reservoir"],
-
-            "fluid_system": ["oil", "gas_oil"],
-
-            # Reservoir
-            "area_min": [600, 650],
-            "area_max": [700, 750],
-
-            "thickness_min": [8, 9],
-            "thickness_max": [12, 14],
-
-            "porosity_min": [0.12, 0.14],
-            "porosity_max": [0.18, 0.20],
-
-            "sw_min": [0.2, 0.22],
-            "sw_max": [0.3, 0.32],
-
-            "ntg_min": [0.6, 0.65],
-            "ntg_max": [0.8, 0.85],
-
-            "rf_min": [0.2, 0.25],
-            "rf_max": [0.4, 0.45],
-
-            # Fluid
-            "api_min": [28, 30],
-            "api_max": [45, 48],
-
-            "rs_min": [500, 550],
-            "rs_max": [700, 750],
-
-            "gas_sg_min": [0.6, 0.65],
-            "gas_sg_max": [0.8, 0.85],
-
-            "temp_min": [100, 110],
-            "temp_max": [140, 150],
-
-            "bo_min": [1.1, 1.1],
-            "bo_max": [1.4, 1.4],
-
-            "bg_min": [0.005, 0.004],
-            "bg_max": [0.007, 0.006],
-
-            "z_min": [0.8, 0.9],
-            "z_max": [1.1, 1.2],
-
-            "pressure_min": [2500, 2600],
-            "pressure_max": [3500, 3600],
-
-            # Flow
-            "permeability_min": [50, 80],
-            "permeability_max": [150, 200],
-
-            "viscosity_min": [1.0, 0.8],
-            "viscosity_max": [2.0, 1.5],
-
-            "rw_min": [0.25, 0.25],
-            "rw_max": [0.35, 0.35],
-
-            "re_min": [500, 600],
-            "re_max": [800, 900],
-
-            "skin_min": [0, -1],
-            "skin_max": [5, 2],
-
-            "use_phi": [0, 0],
-            "use_perm": [0, 0],
-
-        })
-
-        df_scen.to_excel(writer, sheet_name="scenarios", index=False)
-
-    output.seek(0)
-    return output
-
-# =========================================================
-# LOAD EXCEL
-# =========================================================
-def load_scenarios_excel(file):
-
-    df = pd.read_excel(file, sheet_name="scenarios")
-
-    scenarios = []
-
-    for _, row in df.iterrows():
-
-        # ❌ skip inactive scenario
-        if "active" in df.columns and int(float(row.get("active", 1) or 1)) == 0:
-            continue
-
-        fluid = row["fluid_system"]
-
-        scenario = {
-            "name": row["name"],
-            "desc": row.get("desc", ""),
-
-            "fluid_system": fluid,
-
-            # =========================
-            # RESERVOIR
-            # =========================
-            "reservoir": {
-                "area": (row["area_min"], row["area_max"]),
-                "thickness": (row["thickness_min"], row["thickness_max"]),
-                "porosity": (row["porosity_min"], row["porosity_max"]),
-                "sw": (row["sw_min"], row["sw_max"]),
-                "ntg": (row["ntg_min"], row["ntg_max"]),
-                "rf": (row["rf_min"], row["rf_max"]),
-            },
-
-            # =========================
-            # FLOW
-            # =========================
-            "flow": {
-                "permeability": (row["permeability_min"], row["permeability_max"]),
-                "viscosity": (row["viscosity_min"], row["viscosity_max"]),
-                "rw": (row["rw_min"], row["rw_max"]),
-                "re": (row["re_min"], row["re_max"]),
-                "skin": (row.get("skin_min", 0), row.get("skin_max", 0)),
-            },
-
-            "flags": {
-                "use_phi": safe_bool_int(row.get("use_phi")),
-                "use_perm": safe_bool_int(row.get("use_perm")),
-                "active": bool(row.get("active", 1)),
-            }
-        }
-
-        # =========================
-        # FLUID (DYNAMIC)
-        # =========================
-        fluid_block = {}
-
-        if fluid in ["oil", "gas_oil"]:
-            fluid_block.update({
-                "api": (row["api_min"], row["api_max"]),
-                "rs": (row["rs_min"], row["rs_max"]),
-                "bo": (row["bo_min"], row["bo_max"]),
-            })
-
-        if fluid in ["gas", "gas_oil"]:
-            fluid_block.update({
-                "bg": (row["bg_min"], row["bg_max"]),
-                "z": (row["z_min"], row["z_max"]),
-            })
-
-        scenario["fluid"] = fluid_block
-
-        # pressure optional
-        if (
-            "pressure_min" in df.columns and
-            "pressure_max" in df.columns and
-            pd.notna(row.get("pressure_min")) and
-            pd.notna(row.get("pressure_max"))
-        ):
-            scenario["pressure"] = (
-                float(row["pressure_min"]),
-                float(row["pressure_max"])
-            )
-
-        scenarios.append(scenario)
-
-    return scenarios
 
 def reset_montecarlo_state():
     keys_to_clear = [
@@ -677,83 +714,6 @@ def render_montecarlo_ui():
             scenarios = st.session_state["scenarios"]
 
             # =====================================================
-            # SAFE FLATTEN (FIX LIST/TUPLE CRASH)
-            # =====================================================
-            def to_scalar(v):
-                if v is None:
-                    return None
-
-                if isinstance(v, float) and np.isnan(v):
-                    return None
-
-                if isinstance(v, (list, tuple, np.ndarray)):
-                    if len(v) == 0:
-                        return None
-                    v = v[0]
-
-                try:
-                    if v is None:
-                        return None
-                    if str(v).lower() == "nan":
-                        return None
-                    return float(v)
-                except:
-                    return None
-            
-            def safe_get(d, *keys):
-                for k in keys:
-                    if not isinstance(d, dict):
-                        return None
-                    d = d.get(k, None)
-                    if d is None:
-                        return None
-                return d
-
-            def flatten_scenario(s):
-
-                return {
-                    # identity
-                    "name": s.get("name"),
-                    "desc": s.get("desc"),
-                    "fluid_system": s.get("fluid_system"),
-
-                    # flags
-                    "active": s.get("flags", {}).get("active", True),
-                    "use_phi": s.get("flags", {}).get("use_phi", False),
-                    "use_perm": s.get("flags", {}).get("use_perm", False),
-
-                    # =========================
-                    # RESERVOIR (SCALAR SAFE)
-                    # =========================
-                    "area": to_scalar(safe_get(s, "reservoir", "area")),
-                    "thickness": to_scalar(safe_get(s, "reservoir", "thickness")),
-                    "porosity": to_scalar(safe_get(s, "reservoir", "porosity")),
-                    "sw": to_scalar(safe_get(s, "reservoir", "sw")),
-                    "ntg": to_scalar(safe_get(s, "reservoir", "ntg")),
-                    "rf": to_scalar(safe_get(s, "reservoir", "rf")),
-
-                    # =========================
-                    # FLUID
-                    # =========================
-                    "api": to_scalar(safe_get(s, "fluid", "api")),
-                    "rs": to_scalar(safe_get(s, "fluid", "rs")),
-                    "gas_sg": to_scalar(safe_get(s, "fluid", "gas_sg")),
-                    "temp": to_scalar(safe_get(s, "fluid", "temp")),
-                    "bo": to_scalar(safe_get(s, "fluid", "bo")),
-                    "bg": to_scalar(safe_get(s, "fluid", "bg")),
-                    "z": to_scalar(safe_get(s, "fluid", "z")),
-
-                    # =========================
-                    # FLOW
-                    # =========================
-                    "permeability": to_scalar(safe_get(s, "flow", "permeability")),
-                    "viscosity": to_scalar(safe_get(s, "flow", "viscosity")),
-                    "rw": to_scalar(safe_get(s, "flow", "rw")),
-                    "re": to_scalar(safe_get(s, "flow", "re")),
-                    "skin": to_scalar(safe_get(s, "flow", "skin")),
-                }
-
-            # =====================================================
             # BUILD DATAFRAME
             # =====================================================
             df_view = pd.DataFrame([flatten_scenario(s) for s in scenarios])
@@ -769,43 +729,233 @@ def render_montecarlo_ui():
                 num_rows="fixed",
                 key="scenario_editor",
                 column_config={
-                    "name": st.column_config.TextColumn("Scenario"),
-                    "desc": st.column_config.TextColumn("Description"),
+
+                    # =====================================================
+                    # IDENTITY
+                    # =====================================================
+                    "name": st.column_config.TextColumn(
+                        "Scenario"
+                    ),
+
+                    "desc": st.column_config.TextColumn(
+                        "Description"
+                    ),
+
                     "fluid_system": st.column_config.SelectboxColumn(
                         "Fluid System",
                         options=["oil", "gas", "gas_oil"]
                     ),
 
-                    # reservoir
-                    "area": st.column_config.NumberColumn("Area"),
-                    "thickness": st.column_config.NumberColumn("Thickness"),
-                    "porosity": st.column_config.NumberColumn("Porosity"),
-                    "sw": st.column_config.NumberColumn("Sw"),
-                    "ntg": st.column_config.NumberColumn("NTG"),
-                    "rf": st.column_config.NumberColumn("RF"),
+                    # =====================================================
+                    # RESERVOIR
+                    # =====================================================
+                    "area_min": st.column_config.NumberColumn(
+                        "Area Min",
+                        format="%.2f"
+                    ),
 
-                    # fluid
-                    "api": st.column_config.NumberColumn("API"),
-                    "rs": st.column_config.NumberColumn("Rs"),
-                    "gas_sg": st.column_config.NumberColumn("Gas SG"),
-                    "temp": st.column_config.NumberColumn("Temp"),
-                    "bo": st.column_config.NumberColumn("Bo"),
-                    "bg": st.column_config.NumberColumn("Bg"),
-                    "z": st.column_config.NumberColumn("Z"),
+                    "area_max": st.column_config.NumberColumn(
+                        "Area Max",
+                        format="%.2f"
+                    ),
 
-                    # flow
-                    "permeability": st.column_config.NumberColumn("Permeability"),
-                    "viscosity": st.column_config.NumberColumn("Viscosity"),
-                    "rw": st.column_config.NumberColumn("rw"),
-                    "re": st.column_config.NumberColumn("re"),
-                    "skin": st.column_config.NumberColumn("Skin"),
+                    "thickness_min": st.column_config.NumberColumn(
+                        "Thickness Min",
+                        format="%.2f"
+                    ),
 
-                    # flags
-                    "active": st.column_config.CheckboxColumn("Active"),
-                    "use_phi": st.column_config.CheckboxColumn("Use Log Porosity"),
-                    "use_perm": st.column_config.CheckboxColumn("Use Log Permeability"),
+                    "thickness_max": st.column_config.NumberColumn(
+                        "Thickness Max",
+                        format="%.2f"
+                    ),
 
-                    "delete": st.column_config.CheckboxColumn("Delete"),
+                    "porosity_min": st.column_config.NumberColumn(
+                        "Porosity Min",
+                        format="%.4f"
+                    ),
+
+                    "porosity_max": st.column_config.NumberColumn(
+                        "Porosity Max",
+                        format="%.4f"
+                    ),
+
+                    "sw_min": st.column_config.NumberColumn(
+                        "Sw Min",
+                        format="%.4f"
+                    ),
+
+                    "sw_max": st.column_config.NumberColumn(
+                        "Sw Max",
+                        format="%.4f"
+                    ),
+
+                    "ntg_min": st.column_config.NumberColumn(
+                        "NTG Min",
+                        format="%.4f"
+                    ),
+
+                    "ntg_max": st.column_config.NumberColumn(
+                        "NTG Max",
+                        format="%.4f"
+                    ),
+
+                    "rf_min": st.column_config.NumberColumn(
+                        "RF Min",
+                        format="%.4f"
+                    ),
+
+                    "rf_max": st.column_config.NumberColumn(
+                        "RF Max",
+                        format="%.4f"
+                    ),
+
+                    # =====================================================
+                    # FLUID
+                    # =====================================================
+                    "api_min": st.column_config.NumberColumn(
+                        "API Min",
+                        format="%.2f"
+                    ),
+
+                    "api_max": st.column_config.NumberColumn(
+                        "API Max",
+                        format="%.2f"
+                    ),
+
+                    "rs_min": st.column_config.NumberColumn(
+                        "Rs Min",
+                        format="%.2f"
+                    ),
+
+                    "rs_max": st.column_config.NumberColumn(
+                        "Rs Max",
+                        format="%.2f"
+                    ),
+
+                    "gas_sg_min": st.column_config.NumberColumn(
+                        "Gas SG Min",
+                        format="%.4f"
+                    ),
+
+                    "gas_sg_max": st.column_config.NumberColumn(
+                        "Gas SG Max",
+                        format="%.4f"
+                    ),
+
+                    "temp_min": st.column_config.NumberColumn(
+                        "Temp Min",
+                        format="%.2f"
+                    ),
+
+                    "temp_max": st.column_config.NumberColumn(
+                        "Temp Max",
+                        format="%.2f"
+                    ),
+
+                    "bo_min": st.column_config.NumberColumn(
+                        "Bo Min",
+                        format="%.4f"
+                    ),
+
+                    "bo_max": st.column_config.NumberColumn(
+                        "Bo Max",
+                        format="%.4f"
+                    ),
+
+                    "bg_min": st.column_config.NumberColumn(
+                        "Bg Min",
+                        format="%.6f"
+                    ),
+
+                    "bg_max": st.column_config.NumberColumn(
+                        "Bg Max",
+                        format="%.6f"
+                    ),
+
+                    "z_min": st.column_config.NumberColumn(
+                        "Z Min",
+                        format="%.4f"
+                    ),
+
+                    "z_max": st.column_config.NumberColumn(
+                        "Z Max",
+                        format="%.4f"
+                    ),
+
+                    # =====================================================
+                    # FLOW
+                    # =====================================================
+                    "permeability_min": st.column_config.NumberColumn(
+                        "Perm Min",
+                        format="%.2f"
+                    ),
+
+                    "permeability_max": st.column_config.NumberColumn(
+                        "Perm Max",
+                        format="%.2f"
+                    ),
+
+                    "viscosity_min": st.column_config.NumberColumn(
+                        "Viscosity Min",
+                        format="%.4f"
+                    ),
+
+                    "viscosity_max": st.column_config.NumberColumn(
+                        "Viscosity Max",
+                        format="%.4f"
+                    ),
+
+                    "rw_min": st.column_config.NumberColumn(
+                        "rw Min",
+                        format="%.4f"
+                    ),
+
+                    "rw_max": st.column_config.NumberColumn(
+                        "rw Max",
+                        format="%.4f"
+                    ),
+
+                    "re_min": st.column_config.NumberColumn(
+                        "re Min",
+                        format="%.2f"
+                    ),
+
+                    "re_max": st.column_config.NumberColumn(
+                        "re Max",
+                        format="%.2f"
+                    ),
+
+                    "skin_min": st.column_config.NumberColumn(
+                        "Skin Min",
+                        format="%.2f"
+                    ),
+
+                    "skin_max": st.column_config.NumberColumn(
+                        "Skin Max",
+                        format="%.2f"
+                    ),
+
+                    # =====================================================
+                    # FLAGS
+                    # =====================================================
+                    "active": st.column_config.CheckboxColumn(
+                        "Active"
+                    ),
+
+                    "use_phi": st.column_config.CheckboxColumn(
+                        "Use Log Porosity"
+                    ),
+
+                    "use_perm": st.column_config.CheckboxColumn(
+                        "Use Log Permeability"
+                    ),
+
+                    # =====================================================
+                    # DELETE
+                    # =====================================================
+                    "delete": st.column_config.CheckboxColumn(
+                        "Delete"
+                    ),
                 }
             )
 
@@ -828,30 +978,99 @@ def render_montecarlo_ui():
                 s["fluid_system"] = row["fluid_system"]
 
                 s["reservoir"] = {
-                    "area": row["area"],
-                    "thickness": row["thickness"],
-                    "porosity": row["porosity"],
-                    "sw": row["sw"],
-                    "ntg": row["ntg"],
-                    "rf": row["rf"],
+                    "area": (
+                        row["area_min"],
+                        row["area_max"]
+                    ),
+
+                    "thickness": (
+                        row["thickness_min"],
+                        row["thickness_max"]
+                    ),
+
+                    "porosity": (
+                        row["porosity_min"],
+                        row["porosity_max"]
+                    ),
+
+                    "sw": (
+                        row["sw_min"],
+                        row["sw_max"]
+                    ),
+
+                    "ntg": (
+                        row["ntg_min"],
+                        row["ntg_max"]
+                    ),
+
+                    "rf": (
+                        row["rf_min"],
+                        row["rf_max"]
+                    ),
                 }
 
                 s["fluid"] = {
-                    "api": row["api"],
-                    "rs": row["rs"],
-                    "gas_sg": row["gas_sg"],
-                    "temp": row["temp"],
-                    "bo": row["bo"],
-                    "bg": row["bg"],
-                    "z": row["z"],
+                    "api": (
+                        row["api_min"],
+                        row["api_max"]
+                    ),
+
+                    "rs": (
+                        row["rs_min"],
+                        row["rs_max"]
+                    ),
+
+                    "gas_sg": (
+                        row["gas_sg_min"],
+                        row["gas_sg_max"]
+                    ),
+
+                    "temp": (
+                        row["temp_min"],
+                        row["temp_max"]
+                    ),
+
+                    "bo": (
+                        row["bo_min"],
+                        row["bo_max"]
+                    ),
+
+                    "bg": (
+                        row["bg_min"],
+                        row["bg_max"]
+                    ),
+
+                    "z": (
+                        row["z_min"],
+                        row["z_max"]
+                    ),
                 }
 
                 s["flow"] = {
-                    "permeability": row["permeability"],
-                    "viscosity": row["viscosity"],
-                    "rw": row["rw"],
-                    "re": row["re"],
-                    "skin": row["skin"],
+                    "permeability": (
+                        row["permeability_min"],
+                        row["permeability_max"]
+                    ),
+
+                    "viscosity": (
+                        row["viscosity_min"],
+                        row["viscosity_max"]
+                    ),
+
+                    "rw": (
+                        row["rw_min"],
+                        row["rw_max"]
+                    ),
+
+                    "re": (
+                        row["re_min"],
+                        row["re_max"]
+                    ),
+
+                    "skin": (
+                        row["skin_min"],
+                        row["skin_max"]
+                    ),
                 }
 
                 s.setdefault("flags", {})
@@ -1204,10 +1423,9 @@ def render_montecarlo_ui():
                 st.error(f"{sc['name']} has empty parameter ranges")
                 continue
 
-            df_sc = run_monte_carlo(runs, final_ranges, {})
-
+            flat_ranges = flatten_final_ranges(final_ranges)
+            df_sc = run_monte_carlo(runs, flat_ranges, sc)
             df_sc["scenario"] = sc["name"]
-
             results.append(df_sc)
 
         df = pd.concat(results, ignore_index=True)

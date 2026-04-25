@@ -28,13 +28,22 @@ def render_visualization_ui(df):
     # =========================
     metric = st.radio(
         "Select Metric",
-        ["OIIP", "QI"],
+        ["OIIP", "GIIP", "QI"],
         horizontal=True
     )
 
-    column = "oiip" if metric == "OIIP" else "qi"
+    metric_map = {
+        "OIIP": "oiip",
+        "GIIP": "giip",
+        "QI": "qi"
+    }
+    column = metric_map[metric]
 
     # remove NaN for qi safety
+    if column not in df.columns:
+        st.error(f"Column '{column}' not found in results")
+        return
+
     df = df.dropna(subset=[column])
 
     # =====================================================

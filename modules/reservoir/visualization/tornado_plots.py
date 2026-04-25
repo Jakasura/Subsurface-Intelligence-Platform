@@ -1,11 +1,14 @@
 import plotly.graph_objects as go
 
-def plot_tornado(df, scenario_name, column="oiip"):
+def plot_tornado(df, scenario_name, column="oil"):
 
-    # 🔥 spearman (lebih robust)
-    corr = df.corr(method="spearman", numeric_only=True)["oiip"].drop("oiip")
+    corr_df = df.corr(method="spearman", numeric_only=True)
 
-    # 🔥 sort by impact
+    if column not in corr_df.columns:
+        return None  # or empty fig safely
+
+    corr = corr_df[column].drop(labels=[column], errors="ignore")
+
     corr = corr.reindex(corr.abs().sort_values().index)
 
     colors = ["#ef4444" if v < 0 else "#22c55e" for v in corr]
@@ -25,9 +28,7 @@ def plot_tornado(df, scenario_name, column="oiip"):
     fig.add_vline(x=0, line_color="white", opacity=0.3)
 
     # 🔥 TITLE DINAMIS
-    title = f"Sensitivity (Correlation with {column.upper()})"
-    if scenario_name:
-        title += f" - {scenario_name}"
+    title = f"Sensitivity (Correlation with {column.upper()}) - {scenario_name}"
 
     fig.update_layout(
         title=dict(

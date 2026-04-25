@@ -1,18 +1,87 @@
 import plotly.graph_objects as go
-
-import plotly.graph_objects as go
 import numpy as np
 from scipy.stats import gaussian_kde
+from modules.reservoir.core.uncertainty import compute_percentiles
 
+
+# =========================================================
+# INTERNAL SAFE CLEANER
+# =========================================================
+def _clean_numeric_series(series):
+
+    if series is None:
+        return np.array([])
+
+    data = np.asarray(series)
+
+    # flatten
+    data = data.ravel()
+
+    # remove non-finite
+    data = data[np.isfinite(data)]
+
+    return data.astype(float)
+
+
+# =========================================================
+# SINGLE HISTOGRAM
+# =========================================================
 def plot_histogram(df, percentiles, scenario_name=None, column="oiip"):
 
     title = f"{column.upper()} Distribution"
     if scenario_name:
         title += f" - {scenario_name}"
 
-    data = df[column]
+    # =========================
+    # SAFE DATA
+    # =========================
+    data = _clean_numeric_series(df[column])
 
     fig = go.Figure()
+
+    # =========================
+    # EMPTY SAFETY
+    # =========================
+    if len(data) == 0:
+
+        fig.update_layout(
+            template="plotly_dark",
+            height=500,
+
+            title=dict(
+                text=f"{title}<br><sup>No valid data available</sup>",
+                x=0.5,
+                font=dict(size=18, color="#ef4444")
+            ),
+
+            xaxis=dict(
+                title="OIIP",
+                showgrid=True,
+                gridcolor="rgba(255,255,255,0.05)"
+            ),
+
+            yaxis=dict(
+                title="Probability Density",
+                showgrid=True,
+                gridcolor="rgba(255,255,255,0.05)"
+            ),
+
+            legend=dict(
+                orientation="v",
+                y=0.98,
+                x=0.98,
+                xanchor="right",
+                yanchor="top",
+                bgcolor="rgba(0,0,0,0.4)",
+                bordercolor="rgba(255,255,255,0.1)",
+                borderwidth=1
+            ),
+
+            margin=dict(l=40, r=40, t=60, b=40),
+            bargap=0.05
+        )
+
+        return fig
 
     # =========================
     # HISTOGRAM
@@ -30,64 +99,76 @@ def plot_histogram(df, percentiles, scenario_name=None, column="oiip"):
     ))
 
     # =========================
-    # KDE (SMOOTH LINE)
+    # KDE (SAFE)
     # =========================
-    kde = gaussian_kde(data)
-    x_range = np.linspace(data.min(), data.max(), 200)
-    y_kde = kde(x_range)
+    use_kde = False
 
-    fig.add_trace(go.Scatter(
-        x=x_range,
-        y=y_kde,
-        mode="lines",
-        line=dict(color="#f97316", width=3),
-        name="Density"
-    ))
+    if len(data) >= 2:
+        try:
+
+            # variance safety
+            if np.std(data) > 0:
+
+                kde = gaussian_kde(data)
+
+                x_min = data.min()
+                x_max = data.max()
+
+                # identical-value safety
+                if x_min == x_max:
+                    x_min -= 1
+                    x_max += 1
+
+                x_range = np.linspace(x_min, x_max, 200)
+                y_kde = kde(x_range)
+
+                fig.add_trace(go.Scatter(
+                    x=x_range,
+                    y=y_kde,
+                    mode="lines",
+                    line=dict(color="#f97316", width=3),
+                    name="Density"
+                ))
+
+                use_kde = True
+
+        except Exception:
+            pass
 
     # =========================
     # PERCENTILE LINES
     # =========================
-    p10 = percentiles["P10"]
-    p50 = percentiles["P50"]
-    p90 = percentiles["P90"]
+    p10 = percentiles.get("P10", np.nan)
+    p50 = percentiles.get("P50", np.nan)
+    p90 = percentiles.get("P90", np.nan)
 
-    fig.add_vline(
-        x=p10,
-        line_dash="dash",
-        line_color="#16def9",
-        annotation_text=f"P10<br>{p10:,.0f}",
-        annotation_position="top left",
-        annotation_font=dict(size=14, color="#16def9")
-    )
+    for label, val, dash, color, width, pos in [
+        ("P10", p10, "dash", "#16def9", 2, "top left"),
+        ("P50", p50, "solid", "#ff0000", 3, "top"),
+        ("P90", p90, "dash", "#16def9", 2, "top right")
+    ]:
 
-    fig.add_vline(
-        x=p50,
-        line_dash="solid",
-        line_color="#ff0000",
-        line_width=3,
-        annotation_text=f"P50<br>{p50:,.0f}",
-        annotation_position="top",
-        annotation_font=dict(size=14, color="#ff0000")
-    )
+        if np.isfinite(val):
 
-    fig.add_vline(
-        x=p90,
-        line_dash="dash",
-        line_color="#16def9",
-        annotation_text=f"P90<br>{p90:,.0f}",
-        annotation_position="top right",
-        annotation_font=dict(size=14, color="#16def9")
-    )
+            fig.add_vline(
+                x=val,
+                line_dash=dash,
+                line_color=color,
+                line_width=width,
+                annotation_text=f"{label}<br>{val:,.0f}",
+                annotation_position=pos,
+                annotation_font=dict(size=14, color=color)
+            )
 
     # =========================
     # STATS BOX
     # =========================
-    mean = data.mean()
-    std = data.std()
+    mean = np.mean(data)
+    std = np.std(data)
 
     fig.add_annotation(
         xref="paper", yref="paper",
-        x=0.98, 
+        x=0.98,
         y=0.80,
         text=(
             f"<b>Stats</b><br>"
@@ -110,7 +191,6 @@ def plot_histogram(df, percentiles, scenario_name=None, column="oiip"):
         height=500,
 
         title=dict(
-            # text="OIIP Distribution",
             text=title,
             x=0.5,
             font=dict(size=18, color="#ef4444")
@@ -129,7 +209,7 @@ def plot_histogram(df, percentiles, scenario_name=None, column="oiip"):
         ),
 
         legend=dict(
-            orientation="v",     # 🔥 vertical
+            orientation="v",
             y=0.98,
             x=0.98,
             xanchor="right",
@@ -146,14 +226,14 @@ def plot_histogram(df, percentiles, scenario_name=None, column="oiip"):
     return fig
 
 
-import numpy as np
-from modules.reservoir.core.uncertainty import compute_percentiles
-
+# =========================================================
+# OVERLAY HISTOGRAM
+# =========================================================
 def plot_overlay_histogram(df_all, column="oiip", title=None):
 
     fig = go.Figure()
 
-    scenarios = sorted(df_all["scenario"].unique())
+    scenarios = sorted(df_all["scenario"].dropna().unique())
 
     colors = [
         "#22d3ee", "#f97316", "#22c55e",
@@ -163,7 +243,17 @@ def plot_overlay_histogram(df_all, column="oiip", title=None):
     for i, sc in enumerate(scenarios):
 
         df_sc = df_all[df_all["scenario"] == sc]
-        p = compute_percentiles(df_sc[column])
+
+        # =========================
+        # SAFE DATA
+        # =========================
+        data = _clean_numeric_series(df_sc[column])
+
+        # skip empty
+        if len(data) == 0:
+            continue
+
+        p = compute_percentiles(data)
 
         color = colors[i % len(colors)]
 
@@ -171,14 +261,14 @@ def plot_overlay_histogram(df_all, column="oiip", title=None):
         # HISTOGRAM
         # =========================
         fig.add_trace(go.Histogram(
-            x=df_sc[column],
+            x=data,
             name=f"{sc}",
             opacity=0.35,
             nbinsx=50,
-            histnorm="probability density",   # 🔥 penting
+            histnorm="probability density",
             marker=dict(
                 color=color,
-                line=dict(width=1, color=color)  # 🔥 outline
+                line=dict(width=1, color=color)
             ),
             hovertemplate=(
                 f"<b>{sc}</b><br>"
@@ -188,40 +278,58 @@ def plot_overlay_histogram(df_all, column="oiip", title=None):
         ))
 
         # =========================
-        # KDE (SMOOTH LINE)
+        # KDE (SAFE)
         # =========================
-        from scipy.stats import gaussian_kde
+        if len(data) >= 2:
 
-        kde = gaussian_kde(df_sc[column])
-        x_range = np.linspace(df_sc[column].min(), df_sc[column].max(), 200)
-        y_kde = kde(x_range)
+            try:
 
-        fig.add_trace(go.Scatter(
-            x=x_range,
-            y=y_kde,
-            mode="lines",
-            line=dict(color=color, width=2),
-            name=f"{sc} density",
-            showlegend=False
-        ))
+                if np.std(data) > 0:
+
+                    kde = gaussian_kde(data)
+
+                    x_min = data.min()
+                    x_max = data.max()
+
+                    if x_min == x_max:
+                        x_min -= 1
+                        x_max += 1
+
+                    x_range = np.linspace(x_min, x_max, 200)
+                    y_kde = kde(x_range)
+
+                    fig.add_trace(go.Scatter(
+                        x=x_range,
+                        y=y_kde,
+                        mode="lines",
+                        line=dict(color=color, width=2),
+                        name=f"{sc} density",
+                        showlegend=False
+                    ))
+
+            except Exception:
+                pass
 
         # =========================
         # PERCENTILE LINES
         # =========================
         for label, val, dash in [
-            ("P10", p["P10"], "dash"),
-            ("P50", p["P50"], "solid"),
-            ("P90", p["P90"], "dash")
+            ("P10", p.get("P10", np.nan), "dash"),
+            ("P50", p.get("P50", np.nan), "solid"),
+            ("P90", p.get("P90", np.nan), "dash")
         ]:
-            fig.add_vline(
-                x=val,
-                line_dash=dash,
-                line_color=color,
-                opacity=0.8,
-                annotation_text=f"{sc} {label}",
-                annotation_position="top",
-                annotation_font=dict(size=10, color=color)
-            )
+
+            if np.isfinite(val):
+
+                fig.add_vline(
+                    x=val,
+                    line_dash=dash,
+                    line_color=color,
+                    opacity=0.8,
+                    annotation_text=f"{sc} {label}",
+                    annotation_position="top",
+                    annotation_font=dict(size=10, color=color)
+                )
 
     # =========================
     # LAYOUT
@@ -232,7 +340,7 @@ def plot_overlay_histogram(df_all, column="oiip", title=None):
         height=500,
 
         title=dict(
-            text="Overlay OIIP Distribution",
+            text=title or "Overlay OIIP Distribution",
             x=0.5,
             font=dict(size=18, color="#ef4444")
         ),
@@ -254,7 +362,7 @@ def plot_overlay_histogram(df_all, column="oiip", title=None):
         ),
 
         legend=dict(
-            orientation="v",     # 🔥 vertical
+            orientation="v",
             y=0.98,
             x=0.98,
             xanchor="right",
