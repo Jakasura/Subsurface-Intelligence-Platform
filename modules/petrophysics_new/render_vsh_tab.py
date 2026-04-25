@@ -1,10 +1,16 @@
 import streamlit as st
 import pandas as pd
+import numpy as np
 import modules.petrophysics_new.core_petrophysics as petro
 from modules.petrophysics_new.helpers import _display_plot, _display_table_new
 
 from .debug.debug_vsh_tab import debug_vsh_tab
-
+from modules.petrophysics_new.unit_handler import (
+    normalize_unit,
+    validate_vsh_range,
+    validate_gr_range,
+    convert_gr,
+)
 # ==============================
 # State Manager
 # ==============================
@@ -63,6 +69,31 @@ def render_vsh_tab():
             key="gr_curve",
         )
 
+        curve_unit_map = get_meta("curve_unit_map", {})
+
+        default_gr_unit = normalize_unit(
+            curve_unit_map.get(gr_col.upper(), "API")
+        )
+
+        gr_unit_options = ["API", "gAPI"]
+
+        gr_unit = st.selectbox(
+            "GR Unit",
+            gr_unit_options,
+            index=(
+                gr_unit_options.index(default_gr_unit)
+                if default_gr_unit in gr_unit_options
+                else 0
+            ),
+            key="gr_unit"
+        )
+
+        output_unit = st.selectbox(
+            "Output Unit",
+            ["v/v", "%"],
+            key="vsh_output_unit"
+        )
+
         if gr_col:
             gr_series = pd.to_numeric(df[gr_col], errors="coerce")
 
@@ -80,64 +111,244 @@ def render_vsh_tab():
                 key="gr_max",
             )
 
-            if st.button("Calculate Vshale", key="btn_vsh"):
+        # ===============================
+        # VALIDATE + STANDARDIZE INPUT
+        # ===============================
 
-                # ===============================
-                # CALCULATION
-                # ===============================
-                if vsh_method == "Linear":
-                    vsh = petro.calculate_vshale_linear(df[gr_col], gr_min, gr_max)
-                elif vsh_method == "Larionov (Tertiary)":
-                    vsh = petro.calculate_vshale_larionov_tertiary(df[gr_col], gr_min, gr_max)
-                elif vsh_method == "Larionov (Older Rocks)":
-                    vsh = petro.calculate_vshale_larionov_older(df[gr_col], gr_min, gr_max)
-                elif vsh_method == "Clavier":
-                    vsh = petro.calculate_vshale_clavier(df[gr_col], gr_min, gr_max)
-                else:
-                    vsh = petro.calculate_vshale_steiber(df[gr_col], gr_min, gr_max)
+        validate_gr_range(
+            df[gr_col].values,
+            gr_unit,
+            curve_name=gr_col
+        )
 
-                # ===============================
-                # SAVE TO STATE (FIXED)
-                # ===============================
-                col_name = build_col_name("VShale", vsh_method)
+        gr_std = convert_gr(
+            df[gr_col].values,
+            gr_unit,
+            "API"
+        )
 
-                actual_col = add_column(
-                    col_name,
-                    vsh,
-                    source="petrophysics_vshale",
-                    overwrite=True,  # overwrite per method saja
-                    unit="v/v",
+        # sanitize input
+        gr_std = np.where(
+            np.isfinite(gr_std),
+            gr_std,
+            np.nan
+        )
+
+        # ===============================
+        # CALCULATE
+        # ===============================
+
+        if st.button("Calculate Vshale", key="btn_vsh"):
+
+            # -------------------------------
+            # INTERNAL CALCULATION (v/v)
+            # -------------------------------
+
+            if vsh_method == "Linear":
+                vsh = petro.calculate_vshale_linear(
+                    gr_std,
+                    gr_min,
+                    gr_max
                 )
 
-                # ===============================
-                # CACHE RESULT
-                # ===============================
-                set_result(
-                    "petrophysics",
-                    "last_vsh",
-                    {
-                        "gr_col": gr_col,
-                        "result_col": actual_col,
-                        "method": vsh_method,
+            elif vsh_method == "Larionov (Tertiary)":
+                vsh = petro.calculate_vshale_larionov_tertiary(
+                    gr_std,
+                    gr_min,
+                    gr_max
+                )
+
+            elif vsh_method == "Larionov (Older Rocks)":
+                vsh = petro.calculate_vshale_larionov_older(
+                    gr_std,
+                    gr_min,
+                    gr_max
+                )
+
+            elif vsh_method == "Clavier":
+                vsh = petro.calculate_vshale_clavier(
+                    gr_std,
+                    gr_min,
+                    gr_max
+                )
+
+            else:
+                vsh = petro.calculate_vshale_steiber(
+                    gr_std,
+                    gr_min,
+                    gr_max
+                )
+
+            # ===============================
+            # SANITIZE
+            # ===============================
+
+            vsh = pd.to_numeric(vsh, errors="coerce")
+
+            vsh = np.where(
+                np.isfinite(vsh),
+                vsh,
+                np.nan
+            )
+
+            # clip realistic range
+            vsh = np.clip(vsh, 0, 1)
+
+            # ===============================
+            # VALIDATE INTERNAL OUTPUT
+            # ===============================
+
+            validate_vsh_range(
+                vsh,
+                "v/v",
+                curve_name="VSH"
+            )
+
+            # ===============================
+            # OUTPUT CONVERSION
+            # ===============================
+
+            if output_unit == "%":
+                vsh_out = vsh * 100.0
+            else:
+                vsh_out = vsh.copy()
+
+            # ===============================
+            # COLUMN NAME
+            # ===============================
+            # sanitize unit for column name
+            unit_suffix = (
+                "PCT"
+                if output_unit == "%"
+                else "VV"
+            )
+
+            method_suffix = (
+                vsh_method
+                .replace(" ", "_")
+                .replace("(", "")
+                .replace(")", "")
+            )
+
+            col_name = f"VShale_{method_suffix}_{unit_suffix}"
+            # ===============================
+            # SAVE
+            # ===============================
+            actual_col = add_column(
+                col_name,
+                vsh_out,
+                source="petrophysics_vshale",
+                overwrite=True,
+                unit=output_unit,
+                metadata={
+
+                    "curve_family": "SHALE_VOLUME",
+
+                    "curve_type": "VSH",
+
+                    "petrophysical_domain":
+                        "Reservoir Characterization",
+
+                    "calculation_method":
+                        vsh_method,
+
+                    # -------------------------
+                    # INPUTS
+                    # -------------------------
+
+                    "input_curves": {
+                        "gr": gr_col,
                     },
+
+                    "input_units": {
+                        "gr_original": gr_unit,
+                    },
+
+                    # -------------------------
+                    # INTERNAL STANDARD
+                    # -------------------------
+
+                    "internal_units": {
+                        "gr": "API",
+                        "vsh": "v/v",
+                    },
+
+                    # -------------------------
+                    # PARAMETERS
+                    # -------------------------
+
+                    "parameters": {
+                        "gr_min": float(gr_min),
+                        "gr_max": float(gr_max),
+                    },
+
+                    # -------------------------
+                    # OUTPUT
+                    # -------------------------
+
+                    "output_unit": output_unit,
+
+                    "valid_range": (
+                        [0, 100]
+                        if output_unit == "%"
+                        else [0, 1]
+                    ),
+
+                    # -------------------------
+                    # QC
+                    # -------------------------
+
+                    "qc": {
+
+                        "nan_count":
+                            int(np.isnan(vsh_out).sum()),
+
+                        "min":
+                            float(np.nanmin(vsh_out)),
+
+                        "max":
+                            float(np.nanmax(vsh_out)),
+
+                        "internal_min_vsh":
+                            float(np.nanmin(vsh)),
+
+                        "internal_max_vsh":
+                            float(np.nanmax(vsh)),
+                    },
+
+                    "generated_by":
+                        "petrophysics_vshale",
+                }
+            )
+            # ===============================
+            # CACHE RESULT
+            # ===============================
+            set_result(
+                "petrophysics",
+                "last_vsh",
+                {
+                    "gr_col": gr_col,
+                    "result_col": actual_col,
+                    "method": vsh_method,
+                },
+            )
+            st.session_state["actual_vsh_col"] = actual_col
+            st.session_state["vsh_calculated"] = True
+            st.success(f"✅ {actual_col} calculated!")
+
+            if st.session_state.get("vsh_calculated", False):
+
+                df = get_df()
+
+                debug_vsh_tab(
+                    df=df,
+                    gr_col=gr_col,
+                    vsh_col=st.session_state.get("actual_vsh_col"),
+                    gr_min=gr_min,
+                    gr_max=gr_max,
+                    method=vsh_method,
+                    depth_col=depth_col
                 )
-                st.session_state["actual_vsh_col"] = actual_col
-                st.session_state["vsh_calculated"] = True
-                st.success(f"✅ {actual_col} calculated!")
-
-                if st.session_state.get("vsh_calculated", False):
-
-                    df = get_df()
-
-                    debug_vsh_tab(
-                        df=df,
-                        gr_col=gr_col,
-                        vsh_col=st.session_state.get("actual_vsh_col"),
-                        gr_min=gr_min,
-                        gr_max=gr_max,
-                        method=vsh_method,
-                        depth_col=depth_col
-                    )
 
     # ===============================
     # RELOAD DF (SETELAH CALC)

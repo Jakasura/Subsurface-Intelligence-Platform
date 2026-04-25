@@ -214,10 +214,11 @@ def estimate_qv_fertl(vshale):
 
 # ---------- Permeability ----------
 def calculate_permeability_timur(porosity, swirr):
-    porosity_pct = porosity * 100
+    porosity = np.where(porosity <= 0, 0.001, porosity)
     swirr = np.where(swirr <= 0, 0.01, swirr)
-    k = 0.136 * (porosity_pct ** 4.4) / (swirr ** 2)
-    return np.clip(k, 0.001, 100000)
+
+    k = 0.136 * (porosity ** 4.4) / (swirr ** 2)
+    return np.clip(k, 0.001, 10000)
 
 def calculate_permeability_coates(porosity, swirr):
     porosity = np.where(porosity <= 0, 0.001, porosity)
