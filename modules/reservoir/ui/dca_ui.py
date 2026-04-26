@@ -241,7 +241,7 @@ def render_dca_ui():
     # =========================
     # SAVE / RESET CONTROLS
     # =========================
-    btn_col1, btn_col2 = st.columns(2)
+    btn_col1, btn_col2, btn_col3, btn_col4 = st.columns(4)
 
     with btn_col1:
         if st.button("💾 Save DCA Case", use_container_width=True):
@@ -270,6 +270,26 @@ def render_dca_ui():
             st.success(f"DCA case saved: {dca_key}")
 
     with btn_col2:
+        dca_store = st.session_state.get("dca_store", {})
+        selected_cases = st.multiselect(
+            "Select DCA case(s) to delete",
+            options=list(dca_store.keys()),
+            label_visibility="collapsed"
+        )
+    with btn_col3:
+        if st.button("🗑 Delete Selected DCA", use_container_width=True):
+
+            if not selected_cases:
+                st.warning("No DCA selected.")
+            else:
+                for key in selected_cases:
+                    if key in st.session_state["dca_store"]:
+                        del st.session_state["dca_store"][key]
+
+                st.success(f"Deleted {len(selected_cases)} DCA case(s)")
+                st.rerun()
+
+    with btn_col4:
         if st.button("🗑 Reset All DCA", use_container_width=True):
 
             # =========================
@@ -312,6 +332,41 @@ def render_dca_ui():
             st.success("All DCA saved cases + state reset successfully")
 
             st.rerun()
+
+    # =========================
+    # DCA STORE TABLE PREVIEW
+    # =========================
+    st.markdown("## 📋 Saved DCA Cases")
+
+    dca_store = st.session_state.get("dca_store", {})
+
+    if len(dca_store) == 0:
+        st.info("No saved DCA cases yet.")
+    else:
+        rows = []
+
+        for key, v in dca_store.items():
+            rows.append({
+                "Key": key,
+                "Model": v.get("model"),
+                "Source": v.get("source"),
+                "Scenario": v.get("scenario"),
+                "QI Mode": v.get("qi_mode"),
+                "QI (bbl/d)": v.get("qi"),
+                "DI (/yr)": v.get("di"),
+                "Years": v.get("years"),
+                "Time Resolution": v.get("n_points"),
+                "EUR (bbl)": v.get("eur"),
+                "Created At": v.get("created_at"),
+            })
+
+        df_dca_store = pd.DataFrame(rows)
+
+        st.dataframe(
+            df_dca_store,
+            use_container_width=True,
+            hide_index=True
+        )
 
     # =========================
     # METRICS
