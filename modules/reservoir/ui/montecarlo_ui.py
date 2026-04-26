@@ -1510,8 +1510,6 @@ def render_montecarlo_ui():
 
             flat_ranges = flatten_final_ranges(final_ranges)
 
-            st.write("FLOW KEYS CHECK:", flat_ranges.keys())
-            st.write("HAS PRESSURE?", "pressure" in flat_ranges)
             # =========================
             # DEBUG HERE
             # =========================
