@@ -1513,8 +1513,6 @@ def render_montecarlo_ui():
             # =========================
             # DEBUG HERE
             # =========================
-            st.write("DEBUG flat_ranges keys:")
-            st.write(flat_ranges.keys())
             df_sc = run_monte_carlo(runs, flat_ranges, sc)
             df_sc["scenario"] = sc["name"]
             results.append(df_sc)
