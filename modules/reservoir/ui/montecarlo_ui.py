@@ -29,54 +29,60 @@ def normalize_debug(d):
             out[k] = v
     return out
 
-def ensure_range(v):
+def ensure_range(vmin, vmax=None):
 
     # =========================
-    # NONE
+    # BOTH NONE
     # =========================
-    if v is None:
+    if vmin is None and vmax is None:
         return None
 
     # =========================
-    # TUPLE / LIST
+    # vmax omitted
     # =========================
-    if isinstance(v, (list, tuple)):
+    if vmax is None:
 
-        if len(v) == 0:
+        # tuple/list
+        if isinstance(vmin, (list, tuple)):
+
+            if len(vmin) == 0:
+                return None
+
+            if len(vmin) == 1:
+                a = vmin[0]
+
+                if a is None or pd.isna(a):
+                    return None
+
+                return (float(a), float(a))
+
+            if len(vmin) == 2:
+                a, b = vmin
+
+                if a is None or b is None:
+                    return None
+
+                if pd.isna(a) or pd.isna(b):
+                    return None
+
+                return (float(a), float(b))
+
+        # scalar
+        if pd.isna(vmin):
             return None
 
-        # ---------------------
-        # SINGLE VALUE
-        # ---------------------
-        if len(v) == 1:
-
-            if v[0] is None or pd.isna(v[0]):
-                return None
-
-            return (float(v[0]), float(v[0]))
-
-        # ---------------------
-        # RANGE VALUE
-        # ---------------------
-        if len(v) == 2:
-
-            a, b = v
-
-            if a is None or b is None:
-                return None
-
-            if pd.isna(a) or pd.isna(b):
-                return None
-
-            return (float(a), float(b))
+        return (float(vmin), float(vmin))
 
     # =========================
-    # SINGLE SCALAR
+    # explicit min/max
     # =========================
-    if pd.isna(v):
+    if vmin is None or vmax is None:
         return None
 
-    return (float(v), float(v))
+    if pd.isna(vmin) or pd.isna(vmax):
+        return None
+
+    return (float(vmin), float(vmax))
 
 def extract_ranges(container, final):
 
@@ -99,18 +105,19 @@ def flatten_final_ranges(final):
     flat = {}
 
     for block, content in final.items():
-        if not isinstance(content, dict):
-            continue
+        if isinstance(content, dict):
+            for k, v in content.items():
+                v = ensure_range(v)
+                if v is None:
+                    continue
 
-        for k, v in content.items():
-            v = ensure_range(v)
+                flat[k] = v
+        else:
+            v = ensure_range(content)
+            if v is not None:
+                flat[block] = v
 
-            if v is None:
-                continue
-
-            flat[k] = v
-
-    return flat
+    return flat 
 
 def safe_bool_int(v):
     if v in [True, 1, "1", "true", "TRUE"]:
@@ -230,6 +237,10 @@ def flatten_scenario(s):
         safe_get(s, "fluid", "z")
     )
 
+    pressure_min, pressure_max = pair(
+        safe_get(s, "flow", "pressure") or safe_get(s, "fluid", "pressure")
+    )
+
     return {
 
         "name": s.get("name"),
@@ -296,6 +307,9 @@ def flatten_scenario(s):
 
         "skin_min": skin_min,
         "skin_max": skin_max,
+
+        "pressure_min": pressure_min,
+        "pressure_max": pressure_max,
     }
 
 # =========================================================
@@ -390,7 +404,7 @@ def build_final_ranges_debug(scenario, log_override, phi_active=False, perm_acti
         "applied": []
     }
 
-    for block in ["reservoir", "fluid", "flow", "pressure"]:
+    for block in ["reservoir", "fluid", "flow"]:
         if block in scenario:
             final.setdefault(block, {})
             extract_ranges(scenario[block], final[block])
@@ -481,10 +495,10 @@ def resolve_scenario(sc, phi_override, perm_override, use_phi_global, use_perm_g
 
     debug["reason"] = reason
 
-    if phi_active and phi_override:
+    if phi_active and phi_override and "porosity" in phi_override:
         log_override["porosity"] = ensure_range(phi_override["porosity"])
 
-    if perm_active and perm_override:
+    if perm_active and perm_override and "permeability" in perm_override:
         log_override["permeability"] = ensure_range(perm_override["permeability"])
 
     final, final_debug = build_final_ranges_debug(
@@ -677,7 +691,7 @@ def render_montecarlo_ui():
                     }
 
                     if include_pressure:
-                        scenario["pressure"] = pressure
+                        scenario["fluid"]["pressure"] = pressure
 
                     st.session_state["scenarios"].append(scenario)
                     st.success("Scenario added!")
@@ -717,6 +731,10 @@ def render_montecarlo_ui():
             # BUILD DATAFRAME
             # =====================================================
             df_view = pd.DataFrame([flatten_scenario(s) for s in scenarios])
+
+            if "pressure_min" not in df_view.columns:
+                df_view["pressure_min"] = np.nan
+                df_view["pressure_max"] = np.nan
 
             df_view["delete"] = False
 
@@ -882,6 +900,16 @@ def render_montecarlo_ui():
                         format="%.4f"
                     ),
 
+                    "pressure_min": st.column_config.NumberColumn(
+                        "Pressure Min",
+                        format="%.2f"
+                    ),
+
+                    "pressure_max": st.column_config.NumberColumn(
+                        "Pressure Max",
+                        format="%.2f"
+                    ),
+
                     # =====================================================
                     # FLOW
                     # =====================================================
@@ -966,9 +994,6 @@ def render_montecarlo_ui():
 
             for row in edited.to_dict("records"):
 
-                if row["delete"]:
-                    continue
-
                 # safer mapping (avoid index mismatch bug)
 
                 s = {}
@@ -1009,42 +1034,65 @@ def render_montecarlo_ui():
                     ),
                 }
 
-                s["fluid"] = {
-                    "api": (
-                        row["api_min"],
-                        row["api_max"]
-                    ),
+                fluid = row["fluid_system"]
 
-                    "rs": (
-                        row["rs_min"],
-                        row["rs_max"]
-                    ),
-
-                    "gas_sg": (
-                        row["gas_sg_min"],
-                        row["gas_sg_max"]
-                    ),
-
-                    "temp": (
+                fluid_block = {
+                    "temp": ensure_range(
                         row["temp_min"],
                         row["temp_max"]
-                    ),
+                    )
+                }
 
-                    "bo": (
+                # =========================
+                # OIL / GAS-OIL
+                # =========================
+                if fluid in ["oil", "gas_oil"]:
+
+                    fluid_block.update({
+
+                        "api": ensure_range(
+                            row["api_min"],
+                            row["api_max"]
+                        ),
+
+                        "rs": ensure_range(
+                            row["rs_min"],
+                            row["rs_max"]
+                        ),
+
+                        "gas_sg": ensure_range(
+                            row["gas_sg_min"],
+                            row["gas_sg_max"]
+                        ),
+                    })
+
+                    bo_rng = ensure_range(
                         row["bo_min"],
                         row["bo_max"]
-                    ),
+                    )
 
-                    "bg": (
-                        row["bg_min"],
-                        row["bg_max"]
-                    ),
+                    if bo_rng is not None:
+                        fluid_block["bo"] = bo_rng
 
-                    "z": (
-                        row["z_min"],
-                        row["z_max"]
-                    ),
-                }
+                # =========================
+                # GAS / GAS-OIL
+                # =========================
+                if fluid in ["gas", "gas_oil"]:
+
+                    fluid_block.update({
+
+                        "bg": ensure_range(
+                            row["bg_min"],
+                            row["bg_max"]
+                        ),
+
+                        "z": ensure_range(
+                            row["z_min"],
+                            row["z_max"]
+                        ),
+                    })
+
+                s["fluid"] = fluid_block
 
                 s["flow"] = {
                     "permeability": (
@@ -1074,9 +1122,26 @@ def render_montecarlo_ui():
                 }
 
                 s.setdefault("flags", {})
-                s["flags"]["active"] = row["active"]
+                s["flags"]["active"] = safe_bool_int(row.get("active"))
                 s["flags"]["use_phi"] = safe_bool_int(row.get("use_phi"))
                 s["flags"]["use_perm"] = safe_bool_int(row.get("use_perm"))
+
+                pressure = ensure_range(
+                    row.get("pressure_min"),
+                    row.get("pressure_max")
+                )
+
+                if pressure is not None:
+                    s["flow"]["pressure"] = pressure
+
+                if fluid == "gas":
+                    fluid_block.pop("api", None)
+                    fluid_block.pop("rs", None)
+                    fluid_block.pop("bo", None)
+
+                if fluid == "oil":
+                    fluid_block.pop("bg", None)
+                    fluid_block.pop("z", None)
 
                 updated_scenarios.append(s)
 
@@ -1102,12 +1167,31 @@ def render_montecarlo_ui():
             with col2:
                 if st.button("🗑️ Delete Selected"):
 
+                    selected_delete_names = set()
+
+                    # =========================
+                    # DELETE FROM DROPDOWN
+                    # =========================
+                    if selected:
+                        selected_delete_names.add(selected)
+
+                    # =========================
+                    # DELETE FROM CHECKBOX TABLE
+                    # =========================
+                    for s, r in zip(updated_scenarios, edited.to_dict("records")):
+                        if r.get("delete", False):
+                            selected_delete_names.add(s["name"])
+
+                    # =========================
+                    # APPLY DELETE
+                    # =========================
                     st.session_state["scenarios"] = [
-                        s for s, r in zip(updated_scenarios, edited.to_dict("records"))
-                        if not r["delete"]
+                        s for s in updated_scenarios
+                        if s["name"] not in selected_delete_names
                     ]
 
                     st.session_state.pop("scenario_editor", None)
+
                     st.rerun()
 
             with col3:
@@ -1284,8 +1368,6 @@ def render_montecarlo_ui():
         if sc is None:
             continue
 
-        flags = sc.get("flags", {})
-
         final_ranges, mc_debug = resolve_scenario(
             sc,
             phi_override,
@@ -1411,6 +1493,9 @@ def render_montecarlo_ui():
 
         for sc in scenarios:
 
+            if not sc.get("flags", {}).get("active", True):
+                continue
+
             final_ranges, _ = resolve_scenario(
                 sc,
                 phi_override,
@@ -1424,6 +1509,14 @@ def render_montecarlo_ui():
                 continue
 
             flat_ranges = flatten_final_ranges(final_ranges)
+
+            st.write("FLOW KEYS CHECK:", flat_ranges.keys())
+            st.write("HAS PRESSURE?", "pressure" in flat_ranges)
+            # =========================
+            # DEBUG HERE
+            # =========================
+            st.write("DEBUG flat_ranges keys:")
+            st.write(flat_ranges.keys())
             df_sc = run_monte_carlo(runs, flat_ranges, sc)
             df_sc["scenario"] = sc["name"]
             results.append(df_sc)

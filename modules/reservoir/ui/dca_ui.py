@@ -1,7 +1,7 @@
 import streamlit as st
 import numpy as np
 import pandas as pd
-
+from datetime import datetime
 from modules.reservoir.core.dca import (
     compute_decline,
     cumulative_production,
@@ -69,7 +69,13 @@ def render_dca_ui():
     qi_default = 1000
 
     # =========================
-    # MONTE CARLO INJECTION
+    # SAFE DEFAULTS
+    # =========================
+    selected_sc = None
+    mode = None
+
+    # =========================
+    # MONTE CARLO INJECTION (UPGRADED)
     # =========================
     if source == "From Monte Carlo":
 
@@ -96,14 +102,40 @@ def render_dca_ui():
             # =========================
             df_sc = df_mc[df_mc["scenario"] == selected_sc]
 
-            qi_samples = df_sc["qi"].dropna()
+            # =========================
+            # SAFE QI COLUMN SELECTION (NEW)
+            # =========================
+            qi_map = {
+                "QI Oil": "qi_oil",
+                "QI Gas": "qi_gas",
+                "QI Total": "qi_total"
+            }
 
+            # default fallback
+            available_qi_cols = [c for c in qi_map.values() if c in df_sc.columns]
+
+            # if nothing exists → fallback legacy
+            if len(available_qi_cols) == 0:
+                qi_col = "qi" if "qi" in df_sc.columns else None
+            else:
+                qi_col = "qi_total" if "qi_total" in available_qi_cols else available_qi_cols[-1]
+
+            # =========================
+            # HANDLE MISSING COLUMN SAFELY
+            # =========================
+            if qi_col is None:
+                st.warning(f"No QI column found in scenario: {selected_sc}")
+                qi_samples = pd.Series(dtype=float)
+            else:
+                qi_samples = df_sc[qi_col].dropna()
+
+            # =========================
+            # EMPTY HANDLING
+            # =========================
             if qi_samples.empty:
                 st.warning(f"QI not available for scenario: {selected_sc}")
-                qi_default = 1000
-
-            if qi_samples.empty:
                 st.warning("QI from Monte Carlo is empty → fallback to default (1000)")
+                qi_default = 1000
 
             else:
                 # =========================
@@ -119,10 +151,10 @@ def render_dca_ui():
                     qi_default = np.percentile(qi_samples, 50)
 
                 elif mode == "P10":
-                    qi_default = np.percentile(qi_samples, 90)   # ✅ FIX
+                    qi_default = np.percentile(qi_samples, 90)
 
                 elif mode == "P90":
-                    qi_default = np.percentile(qi_samples, 10)   # ✅ FIX
+                    qi_default = np.percentile(qi_samples, 10)
 
                 else:
                     qi_default = qi_samples.mean()
@@ -170,11 +202,116 @@ def render_dca_ui():
     cum = cumulative_production(rate, t)
     eur = estimate_eur(rate, t)
 
+    scenario = None
+    qi_mode = None
+
+    if source == "From Monte Carlo" and selected_sc is not None:
+        scenario = selected_sc
+        qi_mode = mode
+
     # 🔥 SAVE STATE (CRITICAL)
     set_result("dca", "rate", rate)
     set_result("dca", "time", t)
     set_result("dca", "cum", cum)
     set_result("dca", "eur", eur)
+
+    set_result("dca", "context", {
+        "time": t,
+        "rate": rate,
+        "model": model,
+        "di": di,              # 🔥 penting
+        "b_factor": b_factor,  # 🔥 penting
+        "source": source,
+        "scenario": scenario,
+        "qi_mode": qi_mode,
+        "fluid_type": "oil",  # 🔥 future proof
+    })
+
+    dca_key = make_dca_key(
+        "full",
+        model,
+        source,
+        scenario,
+        qi_mode
+    )
+
+    if "dca_store" not in st.session_state:
+        st.session_state["dca_store"] = {}
+
+    # =========================
+    # SAVE / RESET CONTROLS
+    # =========================
+    btn_col1, btn_col2 = st.columns(2)
+
+    with btn_col1:
+        if st.button("💾 Save DCA Case", use_container_width=True):
+
+            st.session_state["dca_store"][dca_key] = {
+                "time": t,
+                "rate": rate,
+                "cum": cum,
+                "eur": eur,
+
+                "qi": qi,
+                "di": di,
+                "years": years,
+                "n_points": n_points,
+
+                "model": model,
+                "b_factor": b_factor,
+
+                "scenario": scenario,
+                "qi_mode": qi_mode,
+                "source": source,
+
+                "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+            }
+
+            st.success(f"DCA case saved: {dca_key}")
+
+    with btn_col2:
+        if st.button("🗑 Reset All DCA", use_container_width=True):
+
+            # =========================
+            # REMOVE SAVED CASES
+            # =========================
+            st.session_state["dca_store"] = {}
+
+            # =========================
+            # REMOVE CURRENT DCA RESULTS
+            # =========================
+            if "results" in st.session_state:
+                if "dca" in st.session_state["results"]:
+                    del st.session_state["results"]["dca"]
+
+            # =========================
+            # REMOVE LEGACY DIRECT STATE
+            # =========================
+            for key in [
+                "cashflow",
+                "dcf",
+                "econ_t",
+                "econ_rate",
+                "economics_table"
+            ]:
+                if key in st.session_state:
+                    del st.session_state[key]
+
+            # =========================
+            # REMOVE DCA FIGURES ONLY
+            # =========================
+            if "fig_registry" in st.session_state:
+                dca_keys_to_delete = [
+                    k for k in st.session_state["fig_registry"]
+                    if str(k).startswith("dca")
+                ]
+
+                for k in dca_keys_to_delete:
+                    del st.session_state["fig_registry"][k]
+
+            st.success("All DCA saved cases + state reset successfully")
+
+            st.rerun()
 
     # =========================
     # METRICS
@@ -189,13 +326,6 @@ def render_dca_ui():
     # =========================
     # PLOTS
     # =========================
-    scenario = None
-    qi_mode = None
-
-    if source == "From Monte Carlo":
-        scenario = selected_sc
-        qi_mode = mode
-
     fig_rate = plot_dca_rate(
         t,
         rate,

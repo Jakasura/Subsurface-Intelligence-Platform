@@ -1,12 +1,76 @@
 from io import BytesIO
 import pandas as pd
-def safe_bool(v):
-    if v is None:
-        return False
-    if isinstance(v, float) and np.isnan(v):
-        return False
-    return bool(v)
 
+def safe_bool_int(v):
+
+    if pd.isna(v):
+        return False
+
+    if v in [True, 1, "1", "true", "TRUE"]:
+        return True
+
+    if v in [False, 0, "0", "false", "FALSE", None]:
+        return False
+
+    try:
+        return bool(int(v))
+    except:
+        return False
+
+def ensure_range(vmin, vmax=None):
+
+    # =========================
+    # BOTH NONE
+    # =========================
+    if vmin is None and vmax is None:
+        return None
+
+    # =========================
+    # vmax omitted
+    # =========================
+    if vmax is None:
+
+        # tuple/list
+        if isinstance(vmin, (list, tuple)):
+
+            if len(vmin) == 0:
+                return None
+
+            if len(vmin) == 1:
+                a = vmin[0]
+
+                if a is None or pd.isna(a):
+                    return None
+
+                return (float(a), float(a))
+
+            if len(vmin) == 2:
+                a, b = vmin
+
+                if a is None or b is None:
+                    return None
+
+                if pd.isna(a) or pd.isna(b):
+                    return None
+
+                return (float(a), float(b))
+
+        # scalar
+        if pd.isna(vmin):
+            return None
+
+        return (float(vmin), float(vmin))
+
+    # =========================
+    # explicit min/max
+    # =========================
+    if vmin is None or vmax is None:
+        return None
+
+    if pd.isna(vmin) or pd.isna(vmax):
+        return None
+
+    return (float(vmin), float(vmax))
 
 # =========================================================
 # EXCEL TEMPLATE GENERATOR
@@ -124,29 +188,29 @@ def load_scenarios_excel(file):
             # RESERVOIR
             # =========================
             "reservoir": {
-                "area": (row["area_min"], row["area_max"]),
-                "thickness": (row["thickness_min"], row["thickness_max"]),
-                "porosity": (row["porosity_min"], row["porosity_max"]),
-                "sw": (row["sw_min"], row["sw_max"]),
-                "ntg": (row["ntg_min"], row["ntg_max"]),
-                "rf": (row["rf_min"], row["rf_max"]),
+                "area": ensure_range(row["area_min"], row["area_max"]),
+                "thickness": ensure_range(row["thickness_min"], row["thickness_max"]),
+                "porosity": ensure_range(row["porosity_min"], row["porosity_max"]),
+                "sw": ensure_range(row["sw_min"], row["sw_max"]),
+                "ntg": ensure_range(row["ntg_min"], row["ntg_max"]),
+                "rf": ensure_range(row["rf_min"], row["rf_max"]),
             },
 
             # =========================
             # FLOW
             # =========================
             "flow": {
-                "permeability": (row["permeability_min"], row["permeability_max"]),
-                "viscosity": (row["viscosity_min"], row["viscosity_max"]),
-                "rw": (row["rw_min"], row["rw_max"]),
-                "re": (row["re_min"], row["re_max"]),
-                "skin": (row.get("skin_min", 0), row.get("skin_max", 0)),
+                "permeability": ensure_range(row["permeability_min"], row["permeability_max"]),
+                "viscosity": ensure_range(row["viscosity_min"], row["viscosity_max"]),
+                "rw": ensure_range(row["rw_min"], row["rw_max"]),
+                "re": ensure_range(row["re_min"], row["re_max"]),
+                "skin": ensure_range(row.get("skin_min", 0), row.get("skin_max", 0)),
             },
 
             "flags": {
                 "use_phi": safe_bool_int(row.get("use_phi")),
                 "use_perm": safe_bool_int(row.get("use_perm")),
-                "active": bool(row.get("active", 1)),
+                "active": safe_bool_int(row.get("active", 1)),
             }
         }
 
@@ -155,18 +219,32 @@ def load_scenarios_excel(file):
         # =========================
         fluid_block = {}
 
+        # =========================
+        # OIL / GAS-OIL
+        # =========================
         if fluid in ["oil", "gas_oil"]:
             fluid_block.update({
-                "api": (row["api_min"], row["api_max"]),
-                "rs": (row["rs_min"], row["rs_max"]),
-                "bo": (row["bo_min"], row["bo_max"]),
+                "api": ensure_range(row["api_min"], row["api_max"]),
+                "rs": ensure_range(row["rs_min"], row["rs_max"]),
+                "gas_sg": ensure_range(row["gas_sg_min"], row["gas_sg_max"]),
+                "bo": ensure_range(row["bo_min"], row["bo_max"]),
             })
 
+        # =========================
+        # GAS / GAS-OIL
+        # =========================
         if fluid in ["gas", "gas_oil"]:
             fluid_block.update({
-                "bg": (row["bg_min"], row["bg_max"]),
-                "z": (row["z_min"], row["z_max"]),
+                "bg": ensure_range(row["bg_min"], row["bg_max"]),
+                "z": ensure_range(row["z_min"], row["z_max"]),
             })
+
+        # =========================
+        # COMMON
+        # =========================
+        fluid_block.update({
+            "temp": ensure_range(row["temp_min"], row["temp_max"]),
+        })
 
         scenario["fluid"] = fluid_block
 
@@ -177,7 +255,7 @@ def load_scenarios_excel(file):
             pd.notna(row.get("pressure_min")) and
             pd.notna(row.get("pressure_max"))
         ):
-            scenario["pressure"] = (
+            scenario["fluid"]["pressure"] = (
                 float(row["pressure_min"]),
                 float(row["pressure_max"])
             )

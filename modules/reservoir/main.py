@@ -23,7 +23,8 @@ def render_reservoir():
         render_montecarlo_ui()
 
     with tabs[1]:
-        render_visualization_ui(df=None)
+        df = st.session_state.get("mc_df")
+        render_visualization_ui(df)
 
     with tabs[2]:
         render_volumetrics_ui()

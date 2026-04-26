@@ -6,396 +6,16 @@ from utils.state_manager import get_result, get_df
 
 from modules.reservoir.core.export_images import export_figures_zip
 
-from reportlab.platypus import (
-    SimpleDocTemplate, Image, Paragraph, Spacer, Table, TableStyle, HRFlowable
-)
-from reportlab.lib import colors
-from reportlab.lib.styles import getSampleStyleSheet
-from reportlab.lib.pagesizes import A4
-from reportlab.lib.units import inch
-from datetime import datetime
-import tempfile
-import os
 from io import BytesIO
 import streamlit as st
 
-from reportlab.lib.enums import TA_LEFT, TA_CENTER, TA_RIGHT
-from reportlab.lib.styles import ParagraphStyle
-
-from reportlab.lib.utils import ImageReader
-
-def draw_header_first(canvas, doc):
-    canvas.saveState()
-
-    width, height = doc.pagesize
-
-    # =========================
-    # LOGO (FIX POSITION)
-    # =========================
-    LOGO_X = 50
-    LOGO_Y = height - 95
-    LOGO_W = 60
-    LOGO_H = 60
-    from PIL import Image
-    img = Image.open("assets/petrophysics_logo.png")
-
-    # convert ke RGBA biar transparency proper
-    img = img.convert("RGBA")
-
-    canvas.drawImage(
-        ImageReader(img),
-        x=LOGO_X,
-        y=LOGO_Y,
-        width=LOGO_W,
-        height=LOGO_H,
-        mask='auto'
-    )
-
-    # =========================
-    # TITLE (FIX POSITION)
-    # =========================
-    canvas.setFont("Helvetica-Bold", 16)
-
-    canvas.drawString(
-        175,                  # 🔥 X TITLE (atur sendiri)
-        height - 75,          # 🔥 Y TITLE (atur sendiri)
-        "Subsurface Intelligence Platform"
-    )
-
-    # =========================
-    # DATE (KANAN ATAS)
-    # =========================
-    date_str = datetime.now().strftime("%d %b %Y | %H:%M")
-
-    canvas.setFont("Helvetica", 10)
-
-    canvas.drawRightString(
-        width - 30,
-        height - 30,
-        f"Generated: {date_str}"
-    )
-
-    # =========================
-    # 🔥 FOOTER
-    # =========================
-    FOOTER_Y = 20  # 🔥 kontrol tinggi footer
-
-    # garis atas footer
-    canvas.setStrokeColorRGB(0.2, 0.2, 0.2)
-    canvas.setLineWidth(0.5)
-    canvas.line(30, FOOTER_Y + 10, width - 30, FOOTER_Y + 10)
-
-    # text kiri
-    canvas.setFont("Helvetica", 9)
-    canvas.drawString(
-        30,
-        FOOTER_Y,
-        "Confidential - Prepared by Subsurface Intelligence Platform"
-    )
-
-    # page number kanan
-    canvas.drawRightString(
-        width - 30,
-        FOOTER_Y,
-        f"Page {doc.page}"
-    )
-
-    canvas.restoreState()
-
-def draw_header_later(canvas, doc):
-    canvas.saveState()
-
-    width, height = doc.pagesize
-
-    # =========================
-    # LOGO (FIX POSITION)
-    # =========================
-    LOGO_X = 50
-    LOGO_Y = height - 83
-    LOGO_W = 60
-    LOGO_H = 60
-    from PIL import Image
-    img = Image.open("assets/petrophysics_logo.png")
-
-    # convert ke RGBA biar transparency proper
-    img = img.convert("RGBA")
-
-    canvas.drawImage(
-        ImageReader(img),
-        x=LOGO_X,
-        y=LOGO_Y,
-        width=LOGO_W,
-        height=LOGO_H,
-        mask='auto'
-    )
-
-    # =========================
-    # TITLE (FIX POSITION)
-    # =========================
-    canvas.setFont("Helvetica-Bold", 16)
-
-    canvas.drawString(
-        175,                  # 🔥 X TITLE (atur sendiri)
-        height - 65,          # 🔥 Y TITLE (atur sendiri)
-        "Subsurface Intelligence Platform"
-    )
-
-    # =========================
-    # DATE (KANAN ATAS)
-    # =========================
-    date_str = datetime.now().strftime("%d %b %Y | %H:%M")
-
-    canvas.setFont("Helvetica", 10)
-
-    canvas.drawRightString(
-        width - 30,
-        height - 30,
-        f"Generated: {date_str}"
-    )
-
-    # =========================
-    # 🔥 HEADER SEPARATOR LINE
-    # =========================
-    LINE_Y = height - 87   # 🔥 atur posisi (di bawah header)
-
-    canvas.setStrokeColorRGB(0.07, 0.09, 0.16)  # ≈ #111827
-    canvas.setLineWidth(1)
-
-    canvas.line(
-        doc.leftMargin, 
-        LINE_Y, 
-        width - doc.rightMargin, 
-        LINE_Y
-    )
-
-    # =========================
-    # 🔥 FOOTER
-    # =========================
-    FOOTER_Y = 20  # 🔥 kontrol tinggi footer
-
-    # garis atas footer
-    canvas.setStrokeColorRGB(0.2, 0.2, 0.2)
-    canvas.setLineWidth(0.5)
-    canvas.line(30, FOOTER_Y + 10, width - 30, FOOTER_Y + 10)
-
-    # text kiri
-    canvas.setFont("Helvetica", 9)
-    canvas.drawString(
-        30,
-        FOOTER_Y,
-        "Confidential - Prepared by Subsurface Intelligence Platform"
-    )
-
-    # page number kanan
-    canvas.drawRightString(
-        width - 30,
-        FOOTER_Y,
-        f"Page {doc.page}"
-    )
-
-    canvas.restoreState()
-
-def export_figures_pdf(selected_keys, extra_cards):
-
-    fig_registry = st.session_state.get("fig_registry", {})
-
-    buffer = BytesIO()
-    doc = SimpleDocTemplate(
-        buffer,
-        pagesize=A4,
-        topMargin=92,      # 🔥 kecilkan ini
-        bottomMargin=20,
-        leftMargin=30,
-        rightMargin=30
-    )
-    styles = getSampleStyleSheet()
-
-    elements = []
-    temp_files = []
-
-    # =================================================
-    # EXTRA CARDS (FIXED - VERTICAL LAYOUT)
-    # =================================================
-    if extra_cards:
-        card_row = []
-        for title, value in extra_cards[:3]:
-
-            card_table = Table(
-                [
-                    [Paragraph(
-                        f"<para align='center'><font color='#0151ff'><b>{title}</b></font></para>",
-                        styles["Normal"]
-                    )],
-                    [Paragraph(
-                        f"<para align='center'><font size=14><b>{value}</b></font></para>",
-                        styles["Normal"]
-                    )]
-                ],
-                colWidths=[2.2*inch]
-            )
-
-            card_table.setStyle(TableStyle([
-
-                # BOX & BG
-                ("BOX", (0, 0), (-1, -1), 1, colors.HexColor("#22d3ee")),
-                ("BACKGROUND", (0, 0), (-1, -1), colors.HexColor("#f9fafb")),
-
-                # 🔥 CENTER FIX (IMPORTANT)
-                ("ALIGN", (0, 0), (-1, -1), "CENTER"),
-                ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-
-                # 🔥 BALANCED SPACING
-                ("TOPPADDING", (0, 0), (-1, 0), 10),
-                ("BOTTOMPADDING", (0, 0), (-1, 0), 4),
-
-                ("TOPPADDING", (0, 1), (-1, 1), 4),
-                ("BOTTOMPADDING", (0, 1), (-1, 1), 10),
-
-            ]))
-
-            card_row.append(card_table)
-
-        card_container = Table(
-            [card_row],
-            colWidths=[2.3*inch] * len(card_row),
-            hAlign="CENTER"
-        )
-
-        elements.append(card_container)
-        elements.append(Spacer(1, 5))
-
-    # =========================
-    # 🔥 HORIZONTAL LINE
-    # =========================
-    elements.append(
-        HRFlowable(
-            width="100%",
-            thickness=1,
-            color=colors.HexColor("#111827"),  # sesuai theme
-            spaceBefore=2,
-            spaceAfter=10
-        )
-    )
-
-    # =================================================
-    # FIGURES
-    # =================================================
-    for key in selected_keys:
-
-        item = fig_registry.get(key)
-        if not item:
-            continue
-
-        fig = item.get("figure")
-
-        # =========================
-        # 🔥 SAFETY CHECK
-        # =========================
-        if fig is None:
-            continue
-
-        if not hasattr(fig, "write_image"):
-            print(f"⚠️ Skip {key} (invalid figure type: {type(fig)})")
-            continue
-
-        # =========================
-        # EXPORT IMAGE
-        # =========================
-        tmp = tempfile.NamedTemporaryFile(suffix=".png", delete=False)
-        tmp.close()
-
-        fig.write_image(tmp.name, scale=2)
-
-        temp_files.append(tmp.name)
-
-        elements.append(Image(tmp.name, width=6.5*inch, height=4*inch))
-        elements.append(Spacer(1, 20))
-
-    # =================================================
-    # BUILD PDF
-    # =================================================
-    doc.build(
-        elements,
-        onFirstPage=draw_header_first,
-        onLaterPages=draw_header_later
-    )
-
-    # =================================================
-    # CLEANUP
-    # =================================================
-    for f in temp_files:
-        try:
-            os.remove(f)
-        except:
-            pass
-
-    buffer.seek(0)
-    return buffer
-
-# =====================================================
-# SCENARIO INTELLIGENCE
-# =====================================================
-def build_scenario_intelligence(mc_df, scenarios):
-    rows = []
-
-    for sc in scenarios:
-        name = sc["name"]
-        df_sc = mc_df[mc_df["scenario"] == name]
-
-        if df_sc.empty:
-            continue
-
-        oil_col = next(
-            (c for c in df_sc.columns if c.lower() in ["oil", "oiip", "ooip", "oil_in_place", "stooip"]),
-            None
-        )
-
-        if oil_col is None:
-            raise ValueError(
-                f"No OIIP/Oil column found in scenario {name}. Available: {list(df_sc.columns)}"
-            )
-
-        rows.append({
-            "Scenario": name,
-            "P10": np.percentile(df_sc[oil_col], 10),
-            "P50": np.percentile(df_sc[oil_col], 50),
-            "P90": np.percentile(df_sc[oil_col], 90),
-            "Mean": df_sc[oil_col].mean(),
-
-            "Use_Phi": sc.get("use_phi", False),
-            "Use_Perm": sc.get("use_perm", False),
-
-            "Porosity_Range": str(sc.get("porosity", "")),
-            "Perm_Range": str(sc.get("permeability", "")),
-
-            "API_Range": str(sc.get("api", "")),
-            "Rs_Range": str(sc.get("rs", "")),
-
-            "Has_Flow_Model": all(k in sc for k in ["rw", "re", "skin"]),
-
-            "Uncertainty_Score": (
-                (np.percentile(df_sc[oil_col], 90) - np.percentile(df_sc[oil_col], 10))
-                / np.percentile(df_sc[oil_col], 50)
-                if np.percentile(df_sc[oil_col], 50) != 0 else 0
-            )
-        })
-
-    return pd.DataFrame(rows)
-
-
-def extract_engine_trace(scenarios):
-    return pd.DataFrame([
-        {
-            "Scenario": sc["name"],
-            "Use_Phi": sc.get("use_phi", False),
-            "Use_Perm": sc.get("use_perm", False),
-            "Has_Bo": "bo" in sc,
-            "Has_Pressure": "pressure" in sc,
-            "Has_Flow_Model": all(k in sc for k in ["rw", "re", "skin"])
-        }
-        for sc in scenarios
-    ])
-
+from modules.reservoir.core.export_utils import (
+    safe_num, 
+    export_figures_pdf,
+    build_scenario_intelligence,
+    extract_engine_trace,
+    get_metric_labels,
+)
 
 # =====================================================
 # MAIN UI
@@ -459,29 +79,223 @@ def render_export_ui():
         scenario_summary = base.merge(trace, on="Scenario", how="left")
 
     # =========================
-    # ECONOMICS
+    # ECONOMICS (FULL UI MATCH)
     # =========================
-    df_econ = None
-
-    if cashflow is not None and dcf is not None and econ_t is not None:
-        cashflow = np.array(cashflow)
-        dcf = np.array(dcf)
-        econ_t = np.array(econ_t)
-
-        n = min(len(econ_t), len(cashflow), len(dcf))
-
-        df_econ = pd.DataFrame({
-            "Time": econ_t[:n],
-            "Cashflow": cashflow[:n],
-            "Discounted_CF": dcf[:n],
-            "Cumulative_CF": np.cumsum(cashflow[:n]),
-            "Cumulative_DCF": np.cumsum(dcf[:n])
-        })
-
-    # =====================================================
-    # SINGLE SOURCE OF TRUTH EXPORT MAP
-    # =====================================================
     data_map_final = {}
+
+    df_econ = st.session_state.get("df_econ")
+    if df_econ is None:
+
+        # 1. Full economics table (recommended)
+        if st.session_state.get("economics_table") is not None:
+            df_econ = st.session_state.get("economics_table")
+
+        # 2. Legacy fallback
+        elif dcf is not None and econ_t is not None:
+
+            # jika ndarray → convert minimal DataFrame
+            if isinstance(dcf, np.ndarray):
+                df_econ = pd.DataFrame({
+                    "Time": econ_t,
+                    "Discounted CF": dcf
+                })
+            else:
+                df_econ = dcf
+
+        elif cashflow is not None and econ_t is not None:
+
+            if isinstance(cashflow, np.ndarray):
+                df_econ = pd.DataFrame({
+                    "Time": econ_t,
+                    "Net Cashflow": cashflow
+                })
+            else:
+                df_econ = cashflow
+
+    # =====================================================
+    # FINAL TYPE SAFETY
+    # =====================================================
+    if df_econ is None:
+        df_econ = pd.DataFrame()
+
+    # kalau masih ndarray → paksa convert
+    if isinstance(df_econ, np.ndarray):
+        df_econ = pd.DataFrame(df_econ)
+
+    # kalau bukan DataFrame → fallback aman
+    if not isinstance(df_econ, pd.DataFrame):
+        df_econ = pd.DataFrame()
+
+    # =========================
+    # ECONOMICS SESSION SUMMARY
+    # =========================
+    econ_store = st.session_state.get("economics_store", {})
+
+    econ_summary_all = []
+
+    for idx, (case_id, econ_session) in enumerate(econ_store.items(), start=1):
+
+        export_case_name_eco = f"ECON_CASE_{idx:02d}"
+
+        df_econ = econ_session.get("economics_table")
+
+        if df_econ is None or df_econ.empty:
+            continue
+
+        # ---------------------------------------------
+        # CAPEX SUMMARY
+        # ---------------------------------------------
+        capex_schedule_export = econ_session.get("capex_schedule", [])
+
+        capex_types = ", ".join([x.get("type", "") for x in capex_schedule_export])
+        capex_years = ", ".join([str(x.get("year", 0)) for x in capex_schedule_export])
+        capex_values = ", ".join([str(x.get("value", 0)) for x in capex_schedule_export])
+
+        payout_time_export = (
+            df_econ.loc[df_econ["Cumulative CF"] > 0, "Time"].min()
+            if (df_econ["Cumulative CF"] > 0).any()
+            else None
+        )
+
+        econ_summary_full_df = pd.DataFrame([{
+            # =========================
+            # CASE INFO
+            # =========================
+            "Economics Case": export_case_name_eco,
+            "Selected DCA": econ_session.get("selected_dca", ""),
+            "Source Type": econ_session.get("source_type", ""),
+            "Time Setting": econ_session.get("time_mode", ""),
+
+            # =========================
+            # ECONOMIC ASSUMPTIONS
+            # =========================
+            "Oil Price ($/bbl)": econ_session.get("oil_price", 0),
+            "OPEX ($/bbl)": econ_session.get("opex", 0),
+            "Discount Rate": econ_session.get("discount", 0),
+
+            # =========================
+            # FISCAL TERMS
+            # =========================
+            "Working Interest": econ_session.get("WI", 0),
+            "Net Revenue Interest": econ_session.get("NRI", 0),
+            "Royalty": econ_session.get("royalty", 0),
+            "Tax Rate": econ_session.get("tax", 0),
+
+            # =========================
+            # OPTIONS
+            # =========================
+            "Economic Limit": econ_session.get("economic_limit", False),
+            "Sensitivity Enabled": econ_session.get("run_sensitivity", False),
+
+            # =========================
+            # CAPEX
+            # =========================
+            "CAPEX Events Count": len(capex_schedule_export),
+            "CAPEX Event Types": capex_types,
+            "CAPEX Event Years": capex_years,
+            "CAPEX Event Values": capex_values,
+            "Total CAPEX": econ_session.get("total_capex", 0),
+
+            # =========================
+            # FINAL RESULTS
+            # =========================
+            "Total Revenue": df_econ["Revenue"].sum(),
+            "Total OPEX": df_econ["OPEX"].sum(),
+            "Total Tax": df_econ["Tax"].sum(),
+            "Pre-Tax Total": df_econ["Pre-Tax CF"].sum(),
+            "Net Cashflow Total": df_econ["Net Cashflow"].sum(),
+            "NPV": econ_session.get("npv", 0),
+            "IRR": econ_session.get("irr", None),
+            "Payout Time": payout_time_export,
+            "EUR": econ_session.get("eur", 0),
+            "Peak Rate": df_econ["Rate"].max(),
+            "Max Cum CF": df_econ["Cumulative CF"].max(),
+            "Max Cum DCF": df_econ["Cumulative DCF"].max(),
+        }])
+
+        # =====================================================
+        # MAIN SUMMARY SHEET
+        # =====================================================
+        econ_summary_all.append(econ_summary_full_df)
+
+        # =====================================================
+        # PER SCENARIO SHEET
+        # Each selected DCA gets own economics sheet
+        # =====================================================
+        data_map_final[export_case_name_eco] = df_econ.copy()
+
+    if econ_summary_all:
+        data_map_final["ECONOMIC_SUMMARY"] = pd.concat(econ_summary_all, ignore_index=True)
+
+    # =========================================================
+    # 🔥 META SUMMARY INJECTION (ADD AFTER DCA META)
+    # =========================================================
+    if "ECONOMIC_SUMMARY" in data_map_final:
+        econ_meta = data_map_final["ECONOMIC_SUMMARY"].copy()
+        econ_meta_vertical = []
+        for _, row_econ in econ_meta.iterrows():
+            econ_meta_vertical.extend([
+
+                # =========================
+                # CASE
+                # =========================
+                ["Economics Case", row_econ.get("Economics Case", "")],
+                ["Selected DCA", row_econ.get("Selected DCA", "")],
+                ["Source Type", row_econ.get("Source Type", "")],
+                ["Time Setting", row_econ.get("Time Setting", "")],
+
+                # =========================
+                # ASSUMPTIONS
+                # =========================
+                ["Oil Price ($/bbl)", row_econ.get("Oil Price ($/bbl)", 0)],
+                ["OPEX ($/bbl)", row_econ.get("OPEX ($/bbl)", 0)],
+                ["Discount Rate", row_econ.get("Discount Rate", 0)],
+
+                # =========================
+                # FISCAL
+                # =========================
+                ["Working Interest", row_econ.get("Working Interest", 0)],
+                ["Net Revenue Interest", row_econ.get("Net Revenue Interest", 0)],
+                ["Royalty", row_econ.get("Royalty", 0)],
+                ["Tax Rate", row_econ.get("Tax Rate", 0)],
+
+                # =========================
+                # OPTIONS
+                # =========================
+                ["Economic Limit", row_econ.get("Economic Limit", False)],
+                ["Sensitivity Enabled", row_econ.get("Sensitivity Enabled", False)],
+
+                # =========================
+                # CAPEX
+                # =========================
+                ["CAPEX Events Count", row_econ.get("CAPEX Events Count", 0)],
+                ["CAPEX Event Types", row_econ.get("CAPEX Event Types", "")],
+                ["CAPEX Event Years", row_econ.get("CAPEX Event Years", "")],
+                ["Total CAPEX", row_econ.get("Total CAPEX", 0)],
+
+                # =========================
+                # RESULTS
+                # =========================
+                ["Total Revenue", row_econ.get("Total Revenue", 0)],
+                ["Total OPEX", row_econ.get("Total OPEX", 0)],
+                ["Total Tax", row_econ.get("Total Tax", 0)],
+                ["Pre-Tax Total", row_econ.get("Pre-Tax Total", 0)],
+                ["Net Cashflow Total", row_econ.get("Net Cashflow Total", 0)],
+                ["NPV", row_econ.get("NPV", 0)],
+                ["IRR", row_econ.get("IRR", "")],
+                ["Payout Time", row_econ.get("Payout Time", "")],
+                ["EUR", row_econ.get("EUR", 0)],
+
+                ["", ""]
+            ])
+
+        econ_meta_df = pd.DataFrame(
+            econ_meta_vertical,
+            columns=["Parameter", "Value"]
+        )
+
+    else:
+        econ_meta_df = pd.DataFrame()
 
     # =========================
     # PROJECT INFO (VERTICAL)
@@ -492,7 +306,18 @@ def render_export_ui():
     # =========================
     # SCENARIO TABLE
     # =========================
-    scenario_table = scenario_summary.copy() if scenario_summary is not None else pd.DataFrame()
+    if scenario_summary is not None:
+        scenario_table = scenario_summary.copy()
+
+        # safety fallback (IMPORTANT)
+        if "QI_TOTAL_Mean" not in scenario_table.columns:
+            scenario_table["QI_TOTAL_Mean"] = 0
+        if "QI_OIL_Mean" not in scenario_table.columns:
+            scenario_table["QI_OIL_Mean"] = 0
+        if "QI_GAS_Mean" not in scenario_table.columns:
+            scenario_table["QI_GAS_Mean"] = 0
+    else:
+        scenario_table = pd.DataFrame()
 
     # =========================
     # KPI GLOBAL (OIIP)
@@ -517,70 +342,299 @@ def render_export_ui():
     # QI METRICS
     # =========================
     if not scenario_table.empty:
-        qi_series = scenario_table["Uncertainty_Score"]
+        qi_series = scenario_table.get("QI_TOTAL_Mean", pd.Series([0]))
     else:
         qi_series = pd.Series([0])
 
     qi_metrics = pd.DataFrame([
-        ["Average QI", qi_series.mean()],
-        ["Max QI", qi_series.max()],
-        ["Min QI", qi_series.min()]
+        ["Average QI (Total)", qi_series.mean()],
+        ["Max QI (Total)", scenario_table["QI_TOTAL_Max"].max() if "QI_TOTAL_Max" in scenario_table else 0],
+        ["Min QI (Total)", scenario_table["QI_TOTAL_Min"].min() if "QI_TOTAL_Min" in scenario_table else 0],
+
+        ["Avg QI Oil", scenario_table["QI_OIL_Mean"].mean() if "QI_OIL_Mean" in scenario_table else 0],
+        ["Avg QI Gas", scenario_table["QI_GAS_Mean"].mean() if "QI_GAS_Mean" in scenario_table else 0],
     ], columns=["Parameter", "Value"])
 
-
-    # =========================
-    # FINAL META SHEET (CLEAN STACKED LAYOUT)
-    # =========================
-    meta_summary = pd.concat([
-        project_vertical,
-        scenario_table,
-        oiip_metrics,
-        qi_metrics
-    ], ignore_index=True)
-
-    data_map_final["META_SUMMARY"] = meta_summary
 
     # =========================
     # MC
     # =========================
     if mc_df is not None and not mc_df.empty:
+
+        # full raw
         data_map_final["MC_GLOBAL"] = mc_df
 
+        # per scenario split
         for sc in mc_df["scenario"].unique():
             data_map_final[f"MC_{sc}"] = mc_df[mc_df["scenario"] == sc]
 
-    # =========================
-    # PERCENTILES
-    # =========================
-    if mc_percentiles:
-        data_map_final["PERCENTILES"] = pd.DataFrame([mc_percentiles])
+        # =========================
+        # NEW: QI-ONLY VIEW (IMPORTANT)
+        # =========================
+        qi_cols = [
+            "scenario",
+            "qi_oil",
+            "qi_gas",
+            "qi_total",
+            "oiip",
+            "giip",
+            "recoverable_total"
+        ]
+
+        qi_cols = [c for c in qi_cols if c in mc_df.columns]
+
+        data_map_final["MC_QI_METRICS"] = mc_df[qi_cols]
 
     # =========================
-    # DCA
+    # DCA (UPGRADED EXPORT ARCHITECTURE)
     # =========================
-    if rate is not None and t is not None:
-        data_map_final["DCA"] = pd.DataFrame({
-            "Time": t,
-            "Rate": rate,
-            "Cumulative": cum
-        })
+    if "dca_store" in st.session_state and st.session_state["dca_store"]:
 
-    # =========================
-    # ECONOMICS
-    # =========================
-    if df_econ is not None:
-        data_map_final["ECONOMICS"] = df_econ
+        dca_rows = []
+        compare_df = None
 
-    # =========================
-    # LOG
-    # =========================
-    if df_log is not None and not df_log.empty:
-        data_map_final["WELL_LOG"] = df_log
+        for idx, (case_id, case) in enumerate(
+            st.session_state["dca_store"].items(),
+            start=1
+        ):
+
+            export_case_name = f"DCA_CASE_{idx:02d}"
+
+            # =================================================
+            # SOURCE NORMALIZATION
+            # =================================================
+            raw_source = str(case.get("source", "Manual"))
+
+            is_mc = raw_source in [
+                "From Monte Carlo",
+                "Monte Carlo",
+                "mc"
+            ]
+
+            source_label = "Monte Carlo" if is_mc else "Manual"
+
+            # =================================================
+            # UNIVERSAL DCA SUMMARY SCHEMA
+            # IMPORTANT:
+            # Header harus match DCA UI
+            # =================================================
+            dca_rows.append({
+
+                # =========================
+                # CASE INFO
+                # =========================
+                "Case Name": export_case_name,
+                "Original Case ID": case_id,
+                "Source": source_label,
+
+                # =========================
+                # DCA UI INPUTS
+                # =========================
+                "Initial Rate (bbl/day)": case.get("qi", 0),
+                "Decline Rate (/year)": case.get("di", 0),
+                "Decline Model": case.get("model", ""),
+                "b-factor": case.get("b_factor", None),
+                "Forecast Period (years)": case.get("years", 0),
+                "Time Resolution": case.get("n_points", 0),
+
+                # =========================
+                # MONTE CARLO CONTEXT
+                # =========================
+                "Scenario": case.get("scenario", ""),
+                "QI Selection Mode": case.get("qi_mode", ""),
+                "Source Distribution": source_label,
+
+                # =========================
+                # OUTPUTS
+                # =========================
+                "EUR (Estimated)": case.get("eur", 0),
+                "Final Rate (bbl/day)": (
+                    case["rate"][-1]
+                    if "rate" in case and len(case["rate"]) > 0
+                    else 0
+                ),
+
+                "Created At": case.get("created_at", "")
+            })
+
+            # =================================================
+            # DETAIL SHEET
+            # =================================================
+            detail_df = pd.DataFrame({
+                "Time (years)": case["time"],
+                "Rate (bbl/day)": case["rate"],
+                "Cumulative (bbl)": case["cum"]
+            })
+
+            data_map_final[export_case_name] = detail_df
+
+            # =================================================
+            # COMPARE SHEET
+            # =================================================
+            case_rate_df = pd.DataFrame({
+                "Time (years)": case["time"],
+                f"{export_case_name}_Rate": case["rate"]
+            })
+
+            if compare_df is None:
+                compare_df = case_rate_df
+
+            else:
+                compare_df = pd.merge(
+                    compare_df,
+                    case_rate_df,
+                    on="Time (years)",
+                    how="outer"
+                )
+
+        # =================================================
+        # FINAL DCA SUMMARY
+        # =================================================
+        dca_summary_df = pd.DataFrame(dca_rows)
+        data_map_final["DCA_SUMMARY"] = dca_summary_df
+
+        # =================================================
+        # DCA COMPARE
+        # =================================================
+        if compare_df is not None and not compare_df.empty:
+            compare_df = compare_df.sort_values(
+                "Time (years)"
+            ).reset_index(drop=True)
+
+            data_map_final["DCA_COMPARE"] = compare_df
 
     # =====================================================
-    # UI SELECTION
+    # 🔥 META SUMMARY INJECTION (SAFE)
     # =====================================================
-    export_keys = list(data_map_final.keys())
+    if "DCA_SUMMARY" in data_map_final:
+
+        dca_meta = data_map_final["DCA_SUMMARY"].copy()
+
+        dca_meta_vertical = []
+
+        for _, row_dca in dca_meta.iterrows():
+
+            dca_meta_vertical.extend([
+                ["DCA Case", row_dca.get("Case Name", "")],
+                ["Original Case ID", row_dca.get("Original Case ID", "")],
+                ["Source", row_dca.get("Source", "")],
+
+                ["Initial Rate (bbl/day)", row_dca.get("Initial Rate (bbl/day)", 0)],
+                ["Decline Rate (/year)", row_dca.get("Decline Rate (/year)", 0)],
+                ["Decline Model", row_dca.get("Decline Model", "")],
+                ["b-factor", row_dca.get("b-factor", "")],
+                ["Forecast Period (years)", row_dca.get("Forecast Period (years)", 0)],
+                ["Time Resolution", row_dca.get("Time Resolution", 0)],
+
+                ["Scenario", row_dca.get("Scenario", "")],
+                ["QI Selection Mode", row_dca.get("QI Selection Mode", "")],
+                ["Source Distribution", row_dca.get("Source Distribution", "")],
+
+                ["EUR (Estimated)", row_dca.get("EUR (Estimated)", 0)],
+                ["Final Rate (bbl/day)", row_dca.get("Final Rate (bbl/day)", 0)],
+                ["Created At", row_dca.get("Created At", "")],
+
+                ["", ""],
+            ])
+
+        dca_meta_df = pd.DataFrame(
+            dca_meta_vertical,
+            columns=["Parameter", "Value"]
+        )
+
+    else:
+        dca_meta_df = pd.DataFrame()
+
+    # =====================================================
+    # 🔥 UPDATE FINAL META SUMMARY
+    # =====================================================
+    meta_summary = pd.concat([
+        project_vertical,
+        scenario_table,
+        oiip_metrics,
+        qi_metrics,
+        dca_meta_df,
+        econ_meta_df
+    ], ignore_index=True)
+
+    data_map_final["META_SUMMARY"] = meta_summary
+
+    # =========================
+    # PRIORITY ORDER
+    # =========================
+    priority_order = []
+
+    # 1. META FIRST
+    if "META_SUMMARY" in data_map_final:
+        priority_order.append("META_SUMMARY")
+
+    # 2. SCENARIO / MC
+    if "MC_GLOBAL" in data_map_final:
+        priority_order.append("MC_GLOBAL")
+
+    mc_scenario_keys = sorted(
+        [
+            k for k in data_map_final.keys()
+            if k.startswith("MC_")
+            and k not in ["MC_GLOBAL", "MC_QI_METRICS"]
+        ]
+    )
+
+    priority_order.extend(mc_scenario_keys)
+
+    if "MC_QI_METRICS" in data_map_final:
+        priority_order.append("MC_QI_METRICS")
+
+
+    # 3. DCA SUMMARY SECOND
+    if "DCA_SUMMARY" in data_map_final:
+        priority_order.append("DCA_SUMMARY")
+
+    # 4. ALL DCA CASES (SORTED)
+    dca_case_keys = sorted(
+        [
+            k for k in data_map_final.keys()
+            if k.startswith("DCA_CASE_")
+        ]
+    )
+
+    priority_order.extend(dca_case_keys)
+
+    # 5. DCA COMPARE
+    if "DCA_COMPARE" in data_map_final:
+        priority_order.append("DCA_COMPARE")
+
+    # 6. ECONOMICS
+    if "ECONOMIC_SUMMARY" in data_map_final:
+        priority_order.append("ECONOMIC_SUMMARY")
+
+    econ_case_keys = sorted(
+        [
+            k for k in data_map_final.keys()
+            if k.startswith("ECON_")
+            and k not in ["ECONOMIC_SUMMARY", "ECON_CAPEX_SCHEDULE"]
+        ]
+    )
+
+    priority_order.extend(econ_case_keys)
+
+    # 7. PERCENTILES
+    if "PERCENTILES" in data_map_final:
+        priority_order.append("PERCENTILES")
+
+    # 8. WELL LOG LAST
+    if "WELL_LOG" in data_map_final:
+        priority_order.append("WELL_LOG")
+
+    # =========================
+    # ADD ANY MISSED SHEETS (SAFE)
+    # =========================
+    remaining_keys = [
+        k for k in data_map_final.keys()
+        if k not in priority_order
+    ]
+
+    export_keys = priority_order + remaining_keys
 
     selected = st.multiselect(
         "Select Data to Export",
@@ -605,10 +659,7 @@ def render_export_ui():
     # =========================
     # SPACING CONFIG
     # =========================
-    TITLE_GAP = 1      # setelah "OIIP Metric"
     BLOCK_GAP = 2      # antar data block
-    SECTION_GAP = 2    # antar OIIP ↔ QI
-    TABLE_GAP = 2
 
     def write_block(df_block, space=1, header=False):
         nonlocal row
@@ -623,18 +674,6 @@ def render_export_ui():
 
         row += len(df_block) + space
 
-    def write_title(text,):
-        nonlocal row
-
-        worksheet.write(row, 0, text, subheader_format)
-        row += 1
-
-    def write_header(text, space_after=1):
-        nonlocal row
-
-        worksheet.write(row, 0, text, title_format)
-        row += 1 + space_after
-
     # =====================================================
     # FILENAME CONFIG
     # ====================================================
@@ -645,7 +684,7 @@ def render_export_ui():
         value=default_filename
     )
 
-    # =====================================================
+    # =============================
     # EXPORT
     # ====================================================
     # safety: pastikan extension ada
@@ -741,74 +780,153 @@ def render_export_ui():
                     write_block(scenario_table, space=3, header=True)
 
                     # KPI
-                    scenarios = scenario_table["Scenario"].unique() if "Scenario" in scenario_table.columns else []
-
                     for sc in scenarios:
 
-                        sc_df = scenario_table[scenario_table["Scenario"] == sc]
+                        sc_name = sc["name"]
+                        sc_df = scenario_table[scenario_table["Scenario"] == sc_name]
 
                         if sc_df.empty:
                             continue
 
-                        OIIP_COL = 0
-                        QI_COL = 3   # kasih gap 1 kolom kosong di tengah
+                        fluid_type = (
+                            sc.get("fluid_system")
+                            or (sc_df["Fluid"].iloc[0] if "Fluid" in sc_df.columns else None)
+                            or "oil"
+                        ).lower()
+
+                        labels = get_metric_labels(fluid_type)
+
+                        def to_sentence_case_fluid(fluid_type: str) -> str:
+                            if not fluid_type:
+                                return "Oil"
+
+                            return " ".join(word.capitalize() for word in fluid_type.split("_"))
 
                         # =========================
-                        # OIIP PER SCENARIO
+                        # HEADER ROW 1 (MAIN TITLE)
                         # =========================
+                        fluid_label = to_sentence_case_fluid(fluid_type)
                         worksheet.merge_range(
-                            row, 0, row, 4,
-                            f"Key Metrics - {sc}",
+                            row, 0, row, 7,
+                            f"Key Metric - {fluid_label} - {sc_name}",
                             subheader_format
                         )
                         row += 1
-                        if "P10" in sc_df.columns:
 
-                            oiip_metrics = pd.DataFrame([
-                                [f"P10 {sc}", sc_df["P10"].values[0]],
-                                [f"P50 {sc}", sc_df["P50"].values[0]],
-                                [f"P90 {sc}", sc_df["P90"].values[0]],
-                                [f"Mean {sc}", sc_df["P50"].values[0]]
-                            ], columns=["Parameter", "Value"])
+                        # =========================
+                        # HEADER ROW 2 (SUB TITLE)
+                        # =========================
+                        worksheet.merge_range(
+                            row, 0, row, 3,
+                            f"{labels['key_title']} - {sc_name}",
+                            header_metric_format
+                        )
 
-                            qi = sc_df["Uncertainty_Score"]
+                        worksheet.merge_range(
+                            row, 4, row, 7,
+                            f"QI Metric - {sc_name}",
+                            header_metric_format
+                        )
 
-                            qi_metrics = pd.DataFrame([
-                                [f"{sc} - Average QI", qi.mean()],
-                                [f"{sc} - Max QI", qi.max()],
-                                [f"{sc} - Min QI", qi.min()]
-                            ], columns=["Parameter", "Value"])
+                        row += 1
 
-                            worksheet.write(row, OIIP_COL, f"OIIP Metric - {sc}", header_metric_format)
-                            worksheet.write(row, QI_COL, f"QI Metric - {sc}", header_metric_format)
+                        # =========================
+                        # COLUMN HEADERS (8 COLUMNS)
+                        # =========================
+                        headers = [
+                            "Parameter", "Value",
+                            "Parameter", "Value",
+                            "Parameter", "Value",
+                            "Parameter", "Value"
+                        ]
+
+                        for col, h in enumerate(headers):
+                            worksheet.write(row, col, h)
+
+                        row += 1
+
+                        # =========================
+                        # OIIP / GIIP / TOTAL STATS
+                        # =========================
+                        df_raw = mc_df[mc_df["scenario"] == sc_name]
+
+                        if fluid_type == "gas":
+                            value_series = df_raw["giip"]
+                        elif fluid_type == "gas_oil":
+                            value_series = df_raw["giip"]  # atau total kalau ada
+                        else:
+                            value_series = df_raw["oiip"]
+
+                        fluid_metrics = [
+                            ["P10 oil", sc_df["P10"].values[0]],
+                            ["P50 oil", sc_df["P50"].values[0]],
+                            ["P90 oil", sc_df["P90"].values[0]],
+                            ["Mean oil", sc_df["Mean"].values[0]],
+                        ]
+
+                        fluid_extra = [
+                            [f"{sc_name} - Avg {labels['primary']}", value_series.mean()],
+                            [f"{sc_name} - Max {labels['primary']}", value_series.max()],
+                            [f"{sc_name} - Min {labels['primary']}", value_series.min()],
+                        ]
+
+                        # =========================
+                        # QI METRICS (FIXED DISTRIBUTION)
+                        # =========================
+                        qi_metrics = [
+                            ["P10 QI", sc_df["QI_P10"].values[0] if "QI_P10" in sc_df else sc_df["QI_TOTAL_Mean"].values[0]],
+                            ["P50 QI", sc_df["QI_P50"].values[0] if "QI_P50" in sc_df else sc_df["QI_TOTAL_Mean"].values[0]],
+                            ["P90 QI", sc_df["QI_P90"].values[0] if "QI_P90" in sc_df else sc_df["QI_TOTAL_Mean"].values[0]],
+                            ["Mean QI", sc_df["QI_Mean"].values[0] if "QI_Mean" in sc_df else sc_df["QI_TOTAL_Mean"].values[0]],
+                        ]
+
+                        qi_extra = [
+                            [f"{sc_name} - Avg QI", sc_df.get("QI_TOTAL_Mean", pd.Series([0])).mean()],
+                            [f"{sc_name} - Max QI", sc_df.get("QI_TOTAL_Max", pd.Series([0])).max()],
+                            [f"{sc_name} - Min QI", sc_df.get("QI_TOTAL_Min", pd.Series([0])).min()],
+                        ]
+
+                        # =========================
+                        # WRITE ROWS (DYNAMIC SAFE - NO INDEX ERROR)
+                        # =========================
+                        max_len = max(
+                            len(fluid_metrics),
+                            len(fluid_extra),
+                            len(qi_metrics),
+                            len(qi_extra)
+                        )
+
+                        for i in range(max_len):
+
+                            # =========================
+                            # OIIP MAIN
+                            # =========================
+                            if i < len(fluid_metrics):
+                                worksheet.write(row, 0, fluid_metrics[i][0])
+                                worksheet.write(row, 1, safe_num(fluid_metrics[i][1]))
+
+                            # =========================
+                            # OIIP EXTRA (AVG/MAX/MIN)
+                            # =========================
+                            if i < len(fluid_extra):
+                                worksheet.write(row, 2, fluid_extra[i][0])
+                                worksheet.write(row, 3, safe_num(fluid_extra[i][1]))
+
+                            # =========================
+                            # QI MAIN
+                            # =========================
+                            if i < len(qi_metrics):
+                                worksheet.write(row, 4, qi_metrics[i][0])
+                                worksheet.write(row, 5, safe_num(qi_metrics[i][1]))
+
+                            # =========================
+                            # QI EXTRA
+                            # =========================
+                            if i < len(qi_extra):
+                                worksheet.write(row, 6, qi_extra[i][0])
+                                worksheet.write(row, 7, safe_num(qi_extra[i][1]))
                             row += 1
-
-                            worksheet.write(row, OIIP_COL, "Parameter", header_metric_format)
-                            worksheet.write(row, OIIP_COL+1, "Value", header_metric_format)
-
-                            worksheet.write(row, QI_COL, "Parameter", header_metric_format)
-                            worksheet.write(row, QI_COL+1, "Value", header_metric_format)
-
-                            row += 1
-
-                            max_len = max(len(oiip_metrics), len(qi_metrics))
-
-                            for i in range(max_len):
-
-                                # OIIP
-                                if i < len(oiip_metrics):
-                                    worksheet.write(row, OIIP_COL, oiip_metrics.iloc[i, 0])
-                                    worksheet.write(row, OIIP_COL+1, oiip_metrics.iloc[i, 1])
-
-                                # QI
-                                if i < len(qi_metrics):
-                                    worksheet.write(row, QI_COL, qi_metrics.iloc[i, 0])
-                                    worksheet.write(row, QI_COL+1, qi_metrics.iloc[i, 1])
-
-                                row += 1
-
-                            row += 2  # gap after each scenario
-
+                        row += 2
                     continue  # skip normal export
 
                 # =================================================

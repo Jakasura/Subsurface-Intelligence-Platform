@@ -3,7 +3,6 @@ import numpy as np
 from scipy.stats import gaussian_kde
 from modules.reservoir.core.uncertainty import compute_percentiles
 
-
 # =========================================================
 # INTERNAL SAFE CLEANER
 # =========================================================
@@ -373,6 +372,244 @@ def plot_overlay_histogram(df_all, column="oiip", title=None):
         ),
 
         margin=dict(l=40, r=40, t=60, b=40)
+    )
+
+    return fig
+
+def plot_recoverable_box(df):
+
+    fig = go.Figure()
+
+    def safe_series(col):
+        if col not in df.columns:
+            return np.array([])
+        return np.asarray(df[col]).astype(float)
+
+    oil = safe_series("recoverable_oil")
+    gas = safe_series("recoverable_gas")
+    total = safe_series("recoverable_total")
+
+    # =========================
+    # EMPTY SAFETY
+    # =========================
+    if len(oil) == 0 and len(gas) == 0 and len(total) == 0:
+
+        fig.update_layout(
+            template="plotly_dark",
+            height=500,
+            title=dict(
+                text="Recoverable Distribution<br><sup>No valid data</sup>",
+                x=0.5,
+                font=dict(size=18, color="#ef4444")
+            )
+        )
+        return fig
+
+    # =========================
+    # BOX TRACES
+    # =========================
+    fig.add_trace(go.Box(
+        y=oil,
+        name="Oil Recovery",
+        marker_color="#22d3ee"
+    ))
+
+    fig.add_trace(go.Box(
+        y=gas,
+        name="Gas Recovery",
+        marker_color="#f97316"
+    ))
+
+    fig.add_trace(go.Box(
+        y=total,
+        name="Total Recovery",
+        marker_color="#a855f7"
+    ))
+
+    # =========================
+    # LAYOUT
+    # =========================
+    fig.update_layout(
+        template="plotly_dark",
+        height=500,
+        title=dict(
+            text="Recoverable Resources Distribution",
+            x=0.5,
+            font=dict(size=18, color="#ef4444")
+        ),
+        yaxis=dict(
+            title="Recoverable Volume",
+            showgrid=True,
+            gridcolor="rgba(255,255,255,0.05)"
+        ),
+        legend=dict(
+            orientation="h",
+            y=1.02,
+            x=0.5,
+            xanchor="center"
+        )
+    )
+
+    return fig
+
+def plot_inplace_distribution(df):
+
+    fig = go.Figure()
+
+    def safe(col):
+        if col not in df.columns:
+            return np.array([])
+        return np.asarray(df[col]).astype(float)
+
+    oiip = safe("oiip")
+    giip = safe("giip")
+
+    # =========================
+    # EMPTY SAFETY
+    # =========================
+    if len(oiip) == 0 and len(giip) == 0:
+
+        fig.update_layout(
+            template="plotly_dark",
+            height=500,
+            title=dict(
+                text="Inplace Distribution<br><sup>No valid data</sup>",
+                x=0.5,
+                font=dict(size=18, color="#ef4444")
+            )
+        )
+        return fig
+
+    # =========================
+    # HISTOGRAMS
+    # =========================
+    fig.add_trace(go.Histogram(
+        x=oiip,
+        name="OIIP",
+        opacity=0.6,
+        marker_color="#22d3ee"
+    ))
+
+    fig.add_trace(go.Histogram(
+        x=giip,
+        name="GIIP",
+        opacity=0.6,
+        marker_color="#f97316"
+    ))
+
+    # =========================
+    # LAYOUT
+    # =========================
+    fig.update_layout(
+        barmode="overlay",
+        template="plotly_dark",
+        height=500,
+        title=dict(
+            text="Inplace Volume Distribution (OIIP vs GIIP)",
+            x=0.5,
+            font=dict(size=18, color="#ef4444")
+        ),
+        xaxis=dict(
+            title="Volume",
+            showgrid=True,
+            gridcolor="rgba(255,255,255,0.05)"
+        ),
+        yaxis=dict(
+            title="Probability Density",
+            showgrid=True,
+            gridcolor="rgba(255,255,255,0.05)"
+        ),
+        legend=dict(
+            orientation="h",
+            y=1.02,
+            x=0.5,
+            xanchor="center"
+        )
+    )
+
+    return fig
+
+def plot_qi_distribution(df):
+
+    fig = go.Figure()
+
+    def safe(col):
+        if col not in df.columns:
+            return np.array([])
+        return np.asarray(df[col]).astype(float)
+
+    qi_oil = safe("qi_oil")
+    qi_gas = safe("qi_gas")
+    qi_total = safe("qi_total")
+
+    # =========================
+    # EMPTY SAFETY
+    # =========================
+    if len(qi_oil) == 0 and len(qi_gas) == 0 and len(qi_total) == 0:
+
+        fig.update_layout(
+            template="plotly_dark",
+            height=500,
+            title=dict(
+                text="QI Distribution<br><sup>No valid data</sup>",
+                x=0.5,
+                font=dict(size=18, color="#ef4444")
+            )
+        )
+        return fig
+
+    # =========================
+    # HISTOGRAMS
+    # =========================
+    fig.add_trace(go.Histogram(
+        x=qi_oil,
+        name="QI Oil",
+        opacity=0.5,
+        marker_color="#22d3ee"
+    ))
+
+    fig.add_trace(go.Histogram(
+        x=qi_gas,
+        name="QI Gas",
+        opacity=0.5,
+        marker_color="#f97316"
+    ))
+
+    fig.add_trace(go.Histogram(
+        x=qi_total,
+        name="QI Total",
+        opacity=0.5,
+        marker_color="#a855f7"
+    ))
+
+    # =========================
+    # LAYOUT
+    # =========================
+    fig.update_layout(
+        barmode="overlay",
+        template="plotly_dark",
+        height=500,
+        title=dict(
+            text="Productivity Index (QI) Distribution",
+            x=0.5,
+            font=dict(size=18, color="#ef4444")
+        ),
+        xaxis=dict(
+            title="QI",
+            showgrid=True,
+            gridcolor="rgba(255,255,255,0.05)"
+        ),
+        yaxis=dict(
+            title="Probability Density",
+            showgrid=True,
+            gridcolor="rgba(255,255,255,0.05)"
+        ),
+        legend=dict(
+            orientation="h",
+            y=1.02,
+            x=0.5,
+            xanchor="center"
+        )
     )
 
     return fig
