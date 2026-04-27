@@ -32,6 +32,7 @@ def get_export_theme(theme="dark"):
             "line_s": "#000000",
             "title_color": "#111827",
             "subtitle_color": "#374151",
+            "subtitle_color_footer":"#000000",
 
             "grid": "rgba(0,0,0,0.1)"
         }
@@ -57,9 +58,85 @@ def get_export_theme(theme="dark"):
         "line_s": "#FFFFFF",
         "title_color": "#f97316",
         "subtitle_color": "#9ca3af",
+        "subtitle_color_footer":"#ffffff",
 
         "grid": "rgba(255,255,255,0.1)"
     }
+
+def add_footer(
+    fig,
+    theme_cfg,
+    show_page_number=False,
+    page_number=1,
+):
+    """
+    Footer export:
+    - Confidential text
+    - Optional page number (only full depth)
+    - Divider line
+    - Theme aware
+    """
+
+    # =========================
+    # FOOTER POSITION
+    # =========================
+    footer_line_y = -0.065
+    footer_text_y = -0.09
+    footer_page_y = -0.09
+
+    # =========================
+    # DIVIDER LINE
+    # =========================
+    fig.add_shape(
+        type="line",
+        x0=0,
+        x1=1,
+        y0=footer_line_y,
+        y1=footer_line_y,
+        xref="paper",
+        yref="paper",
+        line=dict(
+            color=theme_cfg["line_s"],
+            width=2
+        )
+    )
+
+    # =========================
+    # CONFIDENTIAL TEXT (CENTER)
+    # =========================
+    fig.add_annotation(
+        text="<b>Confidential - Prepared by Subsurface Intelligence Platform</b>",
+        x=0.5,
+        y=footer_text_y,
+        xref="paper",
+        yref="paper",
+        showarrow=False,
+        xanchor="center",
+        yanchor="middle",
+        font=dict(
+            size=18,
+            color=theme_cfg["subtitle_color_footer"]
+        )
+    )
+
+    # =========================
+    # PAGE NUMBER (RIGHT)
+    # =========================
+    if show_page_number:
+        fig.add_annotation(
+            text=f"<b>Page {page_number}</b>",
+            x=1,
+            y=footer_page_y,
+            xref="paper",
+            yref="paper",
+            showarrow=False,
+            xanchor="right",
+            yanchor="middle",
+            font=dict(
+                size=16,
+                color=theme_cfg["subtitle_color_footer"]
+            )
+        )
 
 def add_info_cards(
     fig,
@@ -195,7 +272,16 @@ def add_info_cards(
                 xanchor="center"
             )
 
-def prepare_export_figure(fig, well_info=None, logo_path=None, title="WELL LOG DISPLAY", theme="dark", extra_cards=None):
+def prepare_export_figure(
+    fig,
+    well_info=None,
+    logo_path=None,
+    title="WELL LOG DISPLAY",
+    theme="dark",
+    extra_cards=None,
+    show_page_number=False,   # NEW
+    page_number=1             # NEW
+):
     theme_cfg = get_export_theme(theme)
     fig_export = copy.deepcopy(fig)
 
@@ -237,7 +323,7 @@ def prepare_export_figure(fig, well_info=None, logo_path=None, title="WELL LOG D
             l=120,
             r=80,
             t=header_height,   # space untuk header + logo
-            b=120
+            b=190
         )
     )
 
@@ -564,7 +650,15 @@ def prepare_export_figure(fig, well_info=None, logo_path=None, title="WELL LOG D
             layer="above"
         )
 
+    add_footer(
+        fig_export,
+        theme_cfg=theme_cfg,
+        show_page_number=show_page_number,
+        page_number=page_number
+    )
+
     return fig_export
+
 
 
 def export_figure(
@@ -578,13 +672,13 @@ def export_figure(
     theme="dark",
     full_depth=False,
     chunk_size=500,
-    extra_cards=None
+    extra_cards=None,
+    pdf_mode="multi"   # 🔥 NEW → default tetap lama
 ):
     """
     Export figure ke bytes (PNG / PDF)
     """
     try:
-
         # =====================================================
         # 🔥 FULL DEPTH MODE (PNG → MULTIPLE IMAGES)
         # =====================================================
@@ -613,7 +707,9 @@ def export_figure(
                     logo_path="assets/petrophysics_logo.png",
                     title="SUBSURFACE INTELLIGENCE PLATFORM",
                     theme=theme,
-                    extra_cards=extra_cards
+                    extra_cards=extra_cards,
+                    show_page_number=True,
+                    page_number=i + 1
                 )
 
                 buf = io.BytesIO()
@@ -635,38 +731,101 @@ def export_figure(
         # =====================================================
         if full_depth and format == "pdf" and config is not None and df is not None:
 
-            cfg = copy.deepcopy(config)
-
-            cfg.window_enabled = True
-            pdf_pages = []
-
             full_min = float(config.full_depth_min)
             full_max = float(config.full_depth_max)
 
             total_range = full_max - full_min
             n_chunks = math.ceil(total_range / chunk_size)
 
-            for i in range(n_chunks):
-                cfg.window_top = full_min + i * chunk_size
-                cfg.window_size = chunk_size
+            # ============================================
+            # MODE 1 → MULTI PDF (EXISTING)
+            # ============================================
+            if pdf_mode == "multi":
+                pdf_pages = []
+                for i in range(n_chunks):
+                    cfg = copy.deepcopy(config)
 
-                fig_chunk = build_log_figure(cfg, df)
+                    cfg.window_enabled = True
+                    cfg.window_top = full_min + i * chunk_size
+                    cfg.window_size = chunk_size
 
-                fig_export = prepare_export_figure(
-                    fig_chunk,
-                    well_info=get_meta("well_info", {}),
-                    logo_path="assets/petrophysics_logo.png",
-                    title="SUBSURFACE INTELLIGENCE PLATFORM",
-                    theme=theme,
-                    extra_cards=extra_cards
-                )
+                    fig_chunk = build_log_figure(cfg, df)
 
-                buf = io.BytesIO()
-                fig_export.write_image(buf, format="pdf", width=width, height=2000, scale=scale)
+                    fig_export = prepare_export_figure(
+                        fig_chunk,
+                        well_info=get_meta("well_info", {}),
+                        logo_path="assets/petrophysics_logo.png",
+                        title="SUBSURFACE INTELLIGENCE PLATFORM",
+                        theme=theme,
+                        extra_cards=extra_cards,
+                        show_page_number=True,
+                        page_number=i + 1
+                    )
 
-                pdf_pages.append(buf.getvalue())
+                    buf = io.BytesIO()
+                    fig_export.write_image(buf, format="pdf", width=width, height=2000, scale=scale)
 
-            return pdf_pages
+                    pdf_pages.append(buf.getvalue())
+
+                return pdf_pages
+
+            # ============================================
+            # MODE 2 → SINGLE PDF (PAGE BREAK)
+            # ============================================
+            elif pdf_mode == "single":
+
+                from PIL import Image
+
+                pil_images = []
+
+                for i in range(n_chunks):
+                    cfg = copy.deepcopy(config)
+
+                    cfg.window_enabled = True
+                    cfg.window_top = full_min + i * chunk_size
+                    cfg.window_size = chunk_size
+
+                    fig_chunk = build_log_figure(cfg, df)
+
+                    fig_export = prepare_export_figure(
+                        fig_chunk,
+                        well_info=get_meta("well_info", {}),
+                        logo_path="assets/petrophysics_logo.png",
+                        title="SUBSURFACE INTELLIGENCE PLATFORM",
+                        theme=theme,
+                        extra_cards=extra_cards,
+                        show_page_number=True,
+                        page_number=i + 1
+                    )
+
+                    # Export ke PNG buffer
+                    img_buf = io.BytesIO()
+                    fig_export.write_image(
+                        img_buf,
+                        format="png",
+                        width=width,
+                        height=height,
+                        scale=scale
+                    )
+
+                    img_buf.seek(0)
+
+                    # Convert ke PIL
+                    img = Image.open(img_buf).convert("RGB")
+                    pil_images.append(img)
+
+                # Gabung jadi single multipage PDF
+                pdf_buf = io.BytesIO()
+
+                if pil_images:
+                    pil_images[0].save(
+                        pdf_buf,
+                        format="PDF",
+                        save_all=True,
+                        append_images=pil_images[1:]
+                    )
+
+                return pdf_buf.getvalue()
 
         if full_depth and format == "svg" and config is not None and df is not None:
 
@@ -693,7 +852,9 @@ def export_figure(
                     logo_path="assets/petrophysics_logo.png",
                     title="SUBSURFACE INTELLIGENCE PLATFORM",
                     theme=theme,
-                    extra_cards=extra_cards
+                    extra_cards=extra_cards,
+                    show_page_number=True,
+                    page_number=i + 1
                 )
 
                 buf = io.BytesIO()
@@ -720,7 +881,9 @@ def export_figure(
                 logo_path="assets/petrophysics_logo.png",
                 title="SUBSURFACE INTELLIGENCE PLATFORM",
                 theme=theme,
-                extra_cards=extra_cards
+                extra_cards=extra_cards,
+                show_page_number=True,
+                page_number=1
             )
 
             buf = io.BytesIO()
