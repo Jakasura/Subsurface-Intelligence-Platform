@@ -101,6 +101,7 @@ def _empty_state() -> dict:
         "registry": {
             "columns_added": [],
             "column_sources": {},           # {column_name: module_name}
+            "column_metadata": {},
             "column_groups": {              # for easier traceability
                 "uploaded": [],
                 "petrophysics": [],
@@ -611,11 +612,35 @@ def _assign_columns_to_group(columns: List[str], source: str):
         if col not in state["registry"]["column_groups"][group]:
             state["registry"]["column_groups"][group].append(col)
 
+def get_column_metadata(col_name: str) -> dict:
+    init_state()
+    return (
+        _get_state()["registry"]
+        .get("column_metadata", {})
+        .get(col_name, {})
+    )
+
+def set_column_metadata(col_name: str, metadata: dict):
+    init_state()
+
+    state = _get_state()
+
+    if "column_metadata" not in state["registry"]:
+        state["registry"]["column_metadata"] = {}
+
+    state["registry"]["column_metadata"][col_name] = metadata
 
 # =========================================================
 # ADD / DELETE COLUMN
 # =========================================================
-def add_column(col_name, data, source="calculation", overwrite=False, unit=None):
+def add_column(
+    col_name,
+    data,
+    source="calculation",
+    overwrite=False,
+    unit=None,
+    metadata=None,
+):
     init_state()
 
     df_master = get_df(copy=False)
@@ -650,6 +675,17 @@ def add_column(col_name, data, source="calculation", overwrite=False, unit=None)
     # 🔥 FIX: kalau rename terjadi → copy unit ke nama baru
     if unit and final_col != col_name:
         set_unit(final_col, unit)
+
+    # =========================
+    # SAVE METADATA
+    # =========================
+    if metadata:
+        state = _get_state()
+
+        if "column_metadata" not in state["registry"]:
+            state["registry"]["column_metadata"] = {}
+
+        state["registry"]["column_metadata"][final_col] = metadata
 
     return final_col
 

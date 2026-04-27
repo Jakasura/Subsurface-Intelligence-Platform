@@ -1,4 +1,4 @@
-# modules/crossplot.py
+# modules/render_crossplot.py
 
 from modules.crossplot.crossplot_engine import create_crossplot, create_3d_crossplot, create_histogram
     
@@ -10,26 +10,14 @@ from utils.state_manager import get_grouped_curve_options_crossplot, has_las_dat
 # ==============================
 # Custom Utilities
 # ==============================
-from .nd_crossplot import add_nd_template
+from .nd_crossplot import (
+    add_nd_template,
+    normalize_neutron_values,
+    _get_curve_unit
+)
 from .picket_plot import create_picket_plot
 from .lambda_mu_rho_crossplot import lambda_mu_rho_crossplot
 from .ai_vpvs_crossplot import ai_vpvs_crossplot
-
-
-# def safe_selectbox(label, options, valid_columns, key=None):
-#     value = st.selectbox(label, options, key=key)
-
-#     if value not in valid_columns:
-#         valid = [c for c in options if c in valid_columns]
-#         fallback = valid[0] if valid else None
-
-#         # penting: reset session state biar gak nyangkut header
-#         if key:
-#             st.session_state[key] = fallback
-
-#         return fallback
-
-#     return value
 
 def safe_selectbox(label, options, valid_columns, default=None, key=None):
 
@@ -168,13 +156,19 @@ def render_crossplot_tab():
 
             # ================= AXIS RANGE =================
             with st.expander("📏 Axis Range"):
+
                 def safe_min(s, scale):
-                    v = float(s.min())
+                    v = float(pd.Series(s).dropna().min())
                     return max(v, 1e-6) if scale == "log" else v
 
                 def safe_max(s):
-                    return float(s.max())
+                    return float(pd.Series(s).dropna().max())
+
                 valid_axes = True
+
+                # =========================================
+                # VALIDATION
+                # =========================================
                 if x_axis is None or x_axis not in df.columns:
                     st.warning("Please select a valid X Axis log")
                     valid_axes = False
@@ -183,15 +177,79 @@ def render_crossplot_tab():
                     st.warning("Please select a valid Y Axis log")
                     valid_axes = False
 
+                # =========================================
+                # AXIS RANGE LOGIC
+                # =========================================
                 if valid_axes:
-                    x_min = st.number_input("X Min", value=safe_min(df[x_axis], x_scale))
-                    x_max = st.number_input("X Max", value=safe_max(df[x_axis]))
 
-                    y_min = st.number_input("Y Min", value=safe_min(df[y_axis], y_scale))
-                    y_max = st.number_input("Y Max", value=safe_max(df[y_axis]))
+                    # -------------------------------------
+                    # DEFAULT SERIES
+                    # -------------------------------------
+                    x_series_for_range = df[x_axis]
+                    y_series_for_range = df[y_axis]
 
+                    # =====================================
+                    # ND TEMPLATE SPECIAL HANDLING
+                    # =====================================
+                    if template == "Neutron–Density":
+
+                        neutron_unit = _get_curve_unit(x_axis)
+
+                        normalized_x, was_normalized, reason = (
+                            normalize_neutron_values(
+                                df[x_axis],
+                                neutron_unit
+                            )
+                        )
+
+                        # use normalized values ONLY for axis
+                        x_series_for_range = pd.Series(
+                            normalized_x,
+                            index=df.index
+                        )
+
+                    # =====================================
+                    # X RANGE
+                    # =====================================
+                    x_min = st.number_input(
+                        "X Min",
+                        value=safe_min(
+                            x_series_for_range,
+                            x_scale
+                        )
+                    )
+
+                    x_max = st.number_input(
+                        "X Max",
+                        value=safe_max(
+                            x_series_for_range
+                        )
+                    )
+
+                    # =====================================
+                    # Y RANGE
+                    # =====================================
+                    y_min = st.number_input(
+                        "Y Min",
+                        value=safe_min(
+                            y_series_for_range,
+                            y_scale
+                        )
+                    )
+
+                    y_max = st.number_input(
+                        "Y Max",
+                        value=safe_max(
+                            y_series_for_range
+                        )
+                    )
+
+                    # =====================================
+                    # FINAL RANGES
+                    # =====================================
                     x_range = (x_min, x_max)
                     y_range = (y_min, y_max)
+
                 else:
                     # fallback biar variabel tetap ada
                     x_range = None
@@ -289,9 +347,31 @@ def render_crossplot_tab():
 
                 # ================= DEFAULT =================
                 else:
+                    df_plot = df.copy()
 
+                    # =========================================
+                    # ND NORMALIZATION
+                    # =========================================
+                    if template == "Neutron–Density":
+
+                        neutron_unit = _get_curve_unit(x_axis)
+
+                        normalized_x, was_normalized, reason = (
+                            normalize_neutron_values(
+                                df_plot[x_axis],
+                                neutron_unit
+                            )
+                        )
+
+                        # IMPORTANT:
+                        # replace scatter x-axis data
+                        df_plot[x_axis] = normalized_x
+
+                    # =========================================
+                    # CREATE CROSSPLOT
+                    # =========================================
                     fig = create_crossplot(
-                        df=df,
+                        df=df_plot,   # IMPORTANT !!!
                         x=x_axis,
                         y=y_axis,
                         color=None if color_by == "None" else color_by,
@@ -305,9 +385,29 @@ def render_crossplot_tab():
                         poly_order=poly_order,
                     )
 
+                    # =========================================
+                    # ND TEMPLATE
+                    # =========================================
                     if template == "Neutron–Density":
-                        fig = add_nd_template(fig)
-                        fig.update_yaxes(autorange="reversed")
+
+                        fig = add_nd_template(
+                            fig,
+                            neutron_curve=x_axis,
+                            neutron_data=df[x_axis],
+                            show_warning=True
+                        )
+
+                        if y_range is not None:
+
+                            fig.update_yaxes(
+                                range=[y_range[1], y_range[0]]
+                            )
+
+                        else:
+
+                            fig.update_yaxes(
+                                autorange="reversed"
+                            )
 
 
                 st.plotly_chart(fig, use_container_width=True)
