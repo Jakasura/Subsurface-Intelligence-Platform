@@ -9,9 +9,6 @@ from .cloud_loader import render_cloud_uploader
 
 
 def render_data_tab():
-
-    # st.markdown("### 📂 Data Input")
-
     sub_tabs = st.tabs([
         "📂 Project Folder",
         "🧾 LAS",

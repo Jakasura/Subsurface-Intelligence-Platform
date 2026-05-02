@@ -38,7 +38,7 @@ from modules.data_tab.data_upload_tab import render_data_tab
 from modules.petrophysics_new.render_petrophysics import render_petrophysics
 from modules.geomechanics_new.geomechanics_up import render_geomechanics_up
 from modules.crossplot.render_crossplot import render_crossplot_tab
-from modules.trajectory_new.trajectory_v2 import render_trajectory_tab
+from modules.trajectory_new.render_trajectory import render_trajectory_intelligence
 from modules.log_display.main import render_log_display
 from modules.frm.render_frm import render_frm_tab
 from modules.export_v2 import export_data
@@ -49,6 +49,15 @@ from modules.reservoir.main import render_reservoir
 # INIT STATE
 # ======================================================
 init_state()
+
+import os, sys
+
+def resource_path(relative_path):
+    try:
+        base_path = sys._MEIPASS
+    except Exception:
+        base_path = os.path.abspath(".")
+    return os.path.join(base_path, relative_path)
 
 # ======================================================
 # JOURNEY STATE
@@ -675,30 +684,28 @@ if st.session_state.journey_started:
     if "📡 TRAJECTORY" in tab_map:
         with tab_map["📡 TRAJECTORY"]:
 
-            render_section_title("Trajectory Viewer")
+            render_section_title("Trajectory Intelligence Suite")
 
-            with st.expander("ℹ️ About Trajectory Module", expanded=True):
-
+            with st.expander("ℹ️ About Trajectory Module", expanded=False):
                 st.markdown("""
-                **Welcome to the Trajectory panel!**
+                **Welcome to the Trajectory Intelligence Suite!**
 
-                This section allows you to visualize and analyze the wellbore trajectory:
+                This module helps you upload, visualize, and analyze well trajectory data through an integrated directional drilling workflow.
 
-                - View 3D well trajectory
-                - 2D plan view
-                - Overlay petrophysical properties
-                - Inspect trajectory table
-                - Export trajectory data
+                What you can do:
+                - Visualize wellbore trajectory in 2D / 3D
+                - Perform survey calculations and directional analysis
+                - Run QAQC and data validation
+                - Evaluate anti-collision risk
+                - Review target window and completion design
+                - Explore pad map and field layout
+                - Generate engineering analytics, reports, and exports
+
+                Upload trajectory data to unlock the full suite of engineering tools.
                 """)
 
             df_trajectory = st.session_state.get("trajectory_df")
-
-            if df_trajectory is None:
-
-                st.info("Upload trajectory file first in 📂 Data Input tab")
-
-            else:
-                render_trajectory_tab(df_trajectory)
+            render_trajectory_intelligence(df_trajectory)
 
 
     # ======================================================
@@ -709,7 +716,7 @@ if st.session_state.journey_started:
 
             render_section_title("Seismic Interpretation")
             
-            with st.expander("ℹ️ About Seismic Module", expanded=True):
+            with st.expander("ℹ️ About Seismic Module", expanded=False):
                 st.markdown("""
                 **Welcome to the Seismic module!**
 

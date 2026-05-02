@@ -4,6 +4,7 @@ import plotly.graph_objects as go
 import numpy as np
 from io import BytesIO
 
+from .generate_reports import generate_trajectory_report
 
 # ======================================================
 # AUTO COLUMN DETECTION
@@ -496,7 +497,6 @@ def render_trajectory_tab(df_trajectory):
 
     st.dataframe(pd.DataFrame(rows),use_container_width=True)
 
-
     # =============================
     # table
     # =============================
@@ -506,6 +506,8 @@ def render_trajectory_tab(df_trajectory):
 
             st.dataframe(df,use_container_width=True)
             st.dataframe(df.describe().T.round(3),use_container_width=True)
+
+    st.session_state["trajectory_report"] = generate_trajectory_report(trajectories) if trajectories else {}
 
 
     # =============================
