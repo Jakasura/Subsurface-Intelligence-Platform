@@ -7,9 +7,6 @@ from .pad_map_utils import build_global_slot_coordinates
 # REPORT GENERATOR - TRAJECTORY
 # ======================================================
 def generate_trajectory_report(trajectories):
-    """
-    trajectories = list of (name, df)
-    """
 
     if not trajectories:
         return {}
@@ -19,34 +16,38 @@ def generate_trajectory_report(trajectories):
 
     for name, df in trajectories:
 
-        # -------------------------
-        # BASIC METRICS
-        # -------------------------
+        df = df.copy()
+
+        # 🔥 FORCE NUMERIC (CRITICAL FIX)
+        for c in ["x", "y", "md", "tvd", "inclination", "dls"]:
+            if c in df.columns:
+                df[c] = pd.to_numeric(df[c], errors="coerce")
+
         total_md = df["md"].max() if "md" in df.columns else None
         final_tvd = df["tvd"].iloc[-1] if "tvd" in df.columns else None
 
-        displacement = np.sqrt((df["x"]**2 + df["y"]**2)).max() if {"x","y"} <= set(df.columns) else None
+        # 🔥 SAFE DISPLACEMENT
+        displacement = None
+        if {"x", "y"}.issubset(df.columns):
+            displacement = np.sqrt(df["x"]**2 + df["y"]**2).max()
 
-        max_inc = df["inclination"].max() if "inclination" in df else None
-        max_dls = df["dls"].max() if "dls" in df else None
+        max_inc = df["inclination"].max() if "inclination" in df.columns else None
+        max_dls = df["dls"].max() if "dls" in df.columns else None
 
         summary_rows.append({
             "Well": name,
-            "Total MD": round(total_md, 2) if total_md is not None else None,
-            "Final TVD": round(final_tvd, 2) if final_tvd else None,
-            "Max Displacement": round(displacement, 2),
-            "Max Inclination": round(max_inc, 2) if max_inc else None,
-            "Max DLS": round(max_dls, 2) if max_dls else None,
+            "Total MD": round(total_md, 2) if pd.notnull(total_md) else None,
+            "Final TVD": round(final_tvd, 2) if pd.notnull(final_tvd) else None,
+            "Max Displacement": round(displacement, 2) if displacement is not None else None,
+            "Max Inclination": round(max_inc, 2) if pd.notnull(max_inc) else None,
+            "Max DLS": round(max_dls, 2) if pd.notnull(max_dls) else None,
             "Stations": len(df)
         })
 
-        # -------------------------
-        # METRICS BREAKDOWN
-        # -------------------------
         metric_rows.append({
             "Well": name,
             "Metric": "Trajectory Quality",
-            "Value": "OK" if max_dls is not None and max_dls < 8 else "REVIEW"
+            "Value": "OK" if (max_dls is not None and max_dls < 8) else "REVIEW"
         })
 
     return {

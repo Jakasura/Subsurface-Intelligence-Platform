@@ -157,7 +157,37 @@ def render_well_info_tab(
         <div style="color:#fc9003;">SAMPLING</div>
         <div style="font-weight:bold">{float(sampling):.4f}</div>
     </div>""", unsafe_allow_html=True)
+    # ======================================================
+    # CURVE STATISTICS + START/END DEPTH PER CURVE
+    # ======================================================
     meta = curves_df.set_index("Mnemonic")[["Unit", "Description"]]
+
+    # Gunakan depth source
+    depth_index = df_log.index if df_log.index.name is not None else pd.Index(range(len(df_log)))
+
+    # Hitung start & end valid depth tiap curve
+    curve_ranges = []
+
+    for col in df_log.columns:
+        valid_mask = df_log[col].notna()
+
+        if valid_mask.any():
+            valid_depths = depth_index[valid_mask]
+            start_depth = valid_depths.min()
+            end_depth = valid_depths.max()
+        else:
+            start_depth = np.nan
+            end_depth = np.nan
+
+        curve_ranges.append({
+            "Mnemonic": col,
+            "Start": start_depth,
+            "End": end_depth
+        })
+
+    curve_ranges_df = pd.DataFrame(curve_ranges).set_index("Mnemonic")
+
+    # Statistik utama
     stats = pd.DataFrame({
         "Min": df_log.min(numeric_only=True),
         "Max": df_log.max(numeric_only=True),
@@ -167,11 +197,33 @@ def render_well_info_tab(
         "Null": df_log.isna().sum(),
         "Count": df_log.count()
     }).sort_index()
-    stats = meta.join(stats, how="left").sort_index()
+
+    # Gabungkan semua
+    stats = (
+        meta.join(curve_ranges_df, how="left")
+            .join(stats, how="left")
+            .sort_index()
+    )
+
+    # Optional: urutan kolom lebih rapi
+    stats = stats[
+        [
+            "Unit",
+            "Description",
+            "Start",
+            "End",
+            "Min",
+            "Max",
+            "Mean",
+            "Median",
+            "Std",
+            "Null",
+            "Count"
+        ]
+    ]
 
     st.dataframe(stats.round(3), use_container_width=True, height=400)
-
-    # ======================================================
+   # ======================================================
     # FULL LAS DATA
     # ======================================================
     st.markdown("### Full LAS Data")

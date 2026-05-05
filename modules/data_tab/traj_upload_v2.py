@@ -46,16 +46,16 @@ def _clean_columns(df):
         "tvdss":"tvdss",
 
         # position
-        "dispnsft":"y",
-        "dispns":"y",
-        "ns":"y",
+        "dispnsft":"dispns",
+        "dispns":"dispns",
+        "ns":"dispns",
         "northing":"northing",
         "yoffset":"y",
         "vsec":"vsec",
 
-        "dispewft":"x",
-        "dispew":"x",
-        "ew":"x",
+        "dispewft":"dispew",
+        "dispew":"dispew",
+        "ew":"dispew",
         "easting":"easting",
         "xoffset":"x",
 
@@ -73,14 +73,9 @@ def _clean_columns(df):
 
 
     detected_unit=None
-
-
     rename_map={}
-
     for c in df.columns:
-
         if c in column_aliases:
-
             rename_map[c]=column_aliases[c]
 
 
