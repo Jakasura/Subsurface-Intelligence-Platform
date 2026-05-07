@@ -17,25 +17,22 @@ DEFAULT_COLUMN_PATTERNS = {
     "y": ["y","northing","north","dispns"],
     "inclination": ["inc","inclination"],
     "azimuth": ["azi","azimuth"],
+    "dls": ["dls", "dogleg", "doglegseverity"]
 }
 
-DEFAULT_COLUMN_PATTERNS.update({
-    "dispns": ["dispns"],
-    "dispew": ["dispew"],
-    "vertsect": ["vertsect"],
-    "mtf": ["mtf"],
-    "gtf": ["gtf"]
-})
+PRIORITY_X = ["dispew", "x", "easting", "east"]
+PRIORITY_Y = ["dispns", "y", "northing", "north"]
 
-DEFAULT_COLUMN_PATTERNS.update({
-    "lat": ["lat", "latitude"],
-    "lon": ["lon", "long", "longitude"]
-})
+UI_PRIORITY_X = {
+    "Local (NEU)": ["dispew", "dispns", "x", "east"],
+    "UTM (Global)": ["easting", "northing", "x", "y"],
+    "Lat/Lon": ["lon", "x"]
+}
 
-UNIT_TYPES = {
-    "length": ["md", "tvd", "x", "y", "tvdss", "vs", "hd", "dispns", "dispew", "vertsect"],
-    "angle": ["inclination", "azimuth", "mtf", "gtf"],
-    "dls": ["dls"]
+UI_PRIORITY_Y = {
+    "Local (NEU)": ["dispns", "dispew", "y", "north"],
+    "UTM (Global)": ["northing", "easting", "y", "x"],
+    "Lat/Lon": ["lat", "y"]
 }
 
 UNIT_ALIASES = {
@@ -55,6 +52,14 @@ def has_valid_latlon(wellhead):
         wellhead.get("lat") is not None and
         wellhead.get("lon") is not None
     )
+
+def get_data_status_icon(source, label):
+    if source == "original":
+        return f"🟢 {label}: Original"
+    elif source == "computed":
+        return f"🔵 {label}: Computed"
+    else:
+        return f"🔴 {label}: Missing"
 
 # ======================================================
 # UNIT
@@ -88,8 +93,6 @@ def detect_unit_from_column(col_name):
             if raw_unit in aliases:
                 return std_unit
 
-    # 🔥 fallback heuristic
-
     if "ft" in col:
         return "ft"
     if "m" in col:
@@ -99,9 +102,7 @@ def detect_unit_from_column(col_name):
 
     return None
 
-def build_unit_map(df, mapped_cols, key_prefix):
-    # st.subheader("📏 Unit Mapping")
-
+def build_unit_map(df, mapped_cols, key_prefix, calc_mode):
     unit_map = {}
 
     grouped = {
@@ -115,6 +116,10 @@ def build_unit_map(df, mapped_cols, key_prefix):
         if real_col is None:
             continue
 
+        # 🔥 SKIP DLS kalau recalculation
+        if logical == "dls" and calc_mode == "Use Survey (Recalculate)":
+            continue
+
         utype = get_unit_type_from_logical(logical)
         grouped.setdefault(utype, []).append((logical, real_col))
 
@@ -122,24 +127,36 @@ def build_unit_map(df, mapped_cols, key_prefix):
     # 🔥 APPLY TO ALL BUTTONS (NO GLOBAL SELECTBOX)
     # =====================================
     colA, colB = st.columns([1, 1])
+    if calc_mode == "Use Survey (Recalculate)":
+        with colA:
+            if st.button("Apply ALL Length → meters", key=f"{key_prefix}_apply_len_m", use_container_width=True):
+                for logical, _ in grouped["length"]:
+                    st.session_state[f"{key_prefix}_unit_{logical}"] = "m"
 
-    with colA:
-        if st.button("Apply ALL Length → meters", key=f"{key_prefix}_apply_len_m", use_container_width=True):
-            for logical, _ in grouped["length"]:
-                st.session_state[f"{key_prefix}_unit_{logical}"] = "m"
+        with colB:
+            if st.button("Apply ALL Length → feet", key=f"{key_prefix}_apply_len_ft", use_container_width=True):
+                for logical, _ in grouped["length"]:
+                    st.session_state[f"{key_prefix}_unit_{logical}"] = "ft"
 
-        if st.button("Apply ALL Length → feet", key=f"{key_prefix}_apply_len_ft", use_container_width=True):
-            for logical, _ in grouped["length"]:
-                st.session_state[f"{key_prefix}_unit_{logical}"] = "ft"
+    else:
+        with colA:
+            if st.button("Apply ALL Length → meters", key=f"{key_prefix}_apply_len_m", use_container_width=True):
+                for logical, _ in grouped["length"]:
+                    st.session_state[f"{key_prefix}_unit_{logical}"] = "m"
 
-    with colB:
-        if st.button("Apply ALL DLS → deg/30m", key=f"{key_prefix}_apply_dls_m", use_container_width=True):
-            for logical, _ in grouped["dls"]:
-                st.session_state[f"{key_prefix}_unit_{logical}"] = "deg/30m"
+            if st.button("Apply ALL Length → feet", key=f"{key_prefix}_apply_len_ft", use_container_width=True):
+                for logical, _ in grouped["length"]:
+                    st.session_state[f"{key_prefix}_unit_{logical}"] = "ft"
+        with colB:
+            if calc_mode != "Use Survey (Recalculate)":
 
-        if st.button("Apply ALL DLS → deg/100ft", key=f"{key_prefix}_apply_dls_ft", use_container_width=True):
-            for logical, _ in grouped["dls"]:
-                st.session_state[f"{key_prefix}_unit_{logical}"] = "deg/100ft"
+                if st.button("Apply ALL DLS → deg/30m", key=f"{key_prefix}_apply_dls_m", use_container_width=True):
+                    for logical, _ in grouped["dls"]:
+                        st.session_state[f"{key_prefix}_unit_{logical}"] = "deg/30m"
+
+                if st.button("Apply ALL DLS → deg/100ft", key=f"{key_prefix}_apply_dls_ft", use_container_width=True):
+                    for logical, _ in grouped["dls"]:
+                        st.session_state[f"{key_prefix}_unit_{logical}"] = "deg/100ft"
 
     # =====================================
     # RENDER PER GROUP
@@ -180,14 +197,25 @@ def build_unit_map(df, mapped_cols, key_prefix):
                     # DLS
                     # =====================================
                     elif group == "dls":
+                        if calc_mode == "Use Survey (Recalculate)":
+                            continue  # 🔥 SKIP TOTAL
+
                         detected = detect_unit_from_column(real_col)
                         if key not in st.session_state:
                             st.session_state[key] = detected if detected in ["deg/30m","deg/100ft"] else "deg/30m"
+
                         unit = st.selectbox("",["deg/30m", "deg/100ft"], key=key)
                     else:
                         unit = "m"
 
                     unit_map[logical] = {"column": real_col, "unit": unit}
+
+    md_unit = unit_map.get("md", {}).get("unit", "m")
+
+    if md_unit == "ft":
+        df.attrs["dls_ref_unit"] = "deg/100ft"
+    else:
+        df.attrs["dls_ref_unit"] = "deg/30m"
 
     return unit_map
 
@@ -209,7 +237,9 @@ def convert_to_metric(df, unit_map):
                 df[col] *= 0.3048
         elif utype == "dls":
             if unit == "deg/100ft":
-                df[col] *= (30 / 100)
+                df[col] = df[col] / 30.48
+            elif unit == "deg/30m":
+                df[col] = df[col] / 30
 
     df.attrs["engine_unit"] = "metric"
     return df
@@ -233,18 +263,24 @@ def convert_to_output(df, output_unit, unit_map):
             else:
                 column_units[col] = "m"
 
-        elif utype == "dls":
-            if output_unit == "Imperial (ft)":
-                column_units[col] = "deg/100ft"
-            else:
-                column_units[col] = "deg/30m"
-
         elif utype == "angle":
             column_units[col] = "deg"
 
     # 🔥 handle columns generated later
     if "dls" in df.columns:
-        column_units["dls"] = "deg/100ft" if output_unit == "Imperial (ft)" else "deg/30m"
+        source = df.attrs.get("dls_source", "computed")
+        if source == "computed":
+            column_units["dls"] = "deg/100ft" if output_unit == "Imperial (ft)" else "deg/30m"
+        else:
+            column_units["dls"] = "deg/100ft" if output_unit == "Imperial (ft)" else "deg/30m"
+
+    if "dls" in df.columns:
+        if output_unit == "Imperial (ft)":
+            df["dls"] = df["dls"] * 30.48
+            column_units["dls"] = "deg/100ft"
+        else:
+            df["dls"] = df["dls"] * 30
+            column_units["dls"] = "deg/30m"
 
     if "x" in df.columns:
         column_units["x"] = "ft" if output_unit == "Imperial (ft)" else "m"
@@ -291,7 +327,7 @@ def clean_number(v):
 # MODE CONFIG
 # ======================================================
 MODE_CONFIG = {
-    "Auto (Survey Priority)": {
+    "Auto Mapping": {
         "show_xy": False,
         "show_coord_type": False,
         "show_survey": True,
@@ -323,8 +359,36 @@ def trajectory_column_mapper(df, key_prefix="0", calc_mode="Auto"):
     # =========================
     md_default = auto_detect_column(cols, DEFAULT_COLUMN_PATTERNS["md"])
     tvd_default = auto_detect_column(cols, DEFAULT_COLUMN_PATTERNS["tvd"])
-    x_default = auto_detect_column(cols, DEFAULT_COLUMN_PATTERNS["x"])
-    y_default = auto_detect_column(cols, DEFAULT_COLUMN_PATTERNS["y"])
+    coord_type = "Local (NEU)"
+    def resolve_xy_defaults(cols, coord_type, calc_mode):
+        cols_lower = {c.lower(): c for c in cols}
+
+        def match(priority_list):
+            for p in priority_list:
+                for c_lower, c_real in cols_lower.items():
+                    if p == c_lower or p in c_lower:
+                        return c_real
+            return None
+
+        if calc_mode == "Auto Mapping":
+            return match(PRIORITY_X), match(PRIORITY_Y)
+
+        if calc_mode == "Use X/Y (Raw Mapping)":
+
+            x = match(UI_PRIORITY_X.get(coord_type, []))
+            y = match(UI_PRIORITY_Y.get(coord_type, []))
+
+            # 🔥 fallback STRICT per mode (NOT global PRIORITY)
+            if x is None:
+                x = match(DEFAULT_COLUMN_PATTERNS["x"])
+            if y is None:
+                y = match(DEFAULT_COLUMN_PATTERNS["y"])
+
+            return x, y
+
+        return match(DEFAULT_COLUMN_PATTERNS["x"]), match(DEFAULT_COLUMN_PATTERNS["y"])
+
+    x_default, y_default = resolve_xy_defaults(cols, coord_type, calc_mode)
     inc_default = auto_detect_column(cols, DEFAULT_COLUMN_PATTERNS["inclination"])
     azi_default = auto_detect_column(cols, DEFAULT_COLUMN_PATTERNS["azimuth"])
     coord_type = "Local (NEU)"
@@ -345,20 +409,59 @@ def trajectory_column_mapper(df, key_prefix="0", calc_mode="Auto"):
     use_xy = cfg["show_xy"]
     use_survey = cfg["show_survey"]
 
+    # =====================================
+    # AUTO MAPPING = NO UI COLUMN MAPPING
+    # =====================================
+    if calc_mode == "Auto Mapping":
+
+        mapped_cols = {
+            "md": md_default,
+            "tvd": tvd_default,
+            "x": x_default,
+            "y": y_default,
+            "inclination": inc_default,
+            "azimuth": azi_default,
+            "dls": auto_detect_column(cols, ["dls", "dogleg"])
+        }
+
+        # =============================
+        # BUILD UNIT MAP ONLY
+        # =============================
+        with st.expander("📏 Unit Mapping", expanded=False):
+            unit_map = build_unit_map(df, mapped_cols, key_prefix, calc_mode)
+
+        # =============================
+        # BUILD OUTPUT DF
+        # =============================
+        mapped = pd.DataFrame()
+
+        for logical, col in mapped_cols.items():
+
+            if col is None:
+                continue
+
+            if col in df.columns:
+                mapped[logical] = df[col]
+
+        # metadata
+        mapped.attrs["coord_type"] = "Local (NEU)"
+        mapped.attrs["is_global"] = False
+        mapped.attrs["utm_zone"] = None
+        mapped.attrs["hemisphere"] = None
+        mapped.attrs["survey_method"] = "Minimum Curvature"
+        mapped.attrs["unit_map"] = unit_map
+
+        return mapped
+
     # =========================
     # ROW 1: MD + TVD (ALWAYS FULL WIDTH CLEAN)
     # =========================
     with st.container():
-
         cfg = MODE_CONFIG[calc_mode]
-
         if cfg["show_xy"]:
             col_md, col_tvd = st.columns(2)
-
         else:
-            # survey mode → TVD read-only UX
             col_md, col_tvd = st.columns([1, 1])
-
         with col_md:
             md = st.selectbox(
                 "Measured Depth (MD)",
@@ -366,7 +469,6 @@ def trajectory_column_mapper(df, key_prefix="0", calc_mode="Auto"):
                 index=cols.index(md_default) if md_default in cols else 0,
                 key=f"{key_prefix}_md"
             )
-
         with col_tvd:
             if cfg["show_xy"]:
                 tvd = st.selectbox(
@@ -376,7 +478,6 @@ def trajectory_column_mapper(df, key_prefix="0", calc_mode="Auto"):
                     key=f"{key_prefix}_tvd"
                 )
             else:
-                # 🔥 SURVEY MODE = DISPLAY ONLY (NO INPUT CONFUSION)
                 tvd = st.selectbox(
                     "True Vertical Depth (TVD)",
                     cols,
@@ -390,7 +491,6 @@ def trajectory_column_mapper(df, key_prefix="0", calc_mode="Auto"):
     # =========================
     if calc_mode == "Use X/Y (Raw Mapping)":
         with st.container():
-
             if coord_type == "Lat/Lon":
                 x_label, y_label = "Longitude", "Latitude"
             elif coord_type == "UTM (Global)":
@@ -399,7 +499,6 @@ def trajectory_column_mapper(df, key_prefix="0", calc_mode="Auto"):
                 x_label, y_label = "X (Local East)", "Y (Local North)"
 
             col1, col2 = st.columns(2)
-
             with col1:
                 x = st.selectbox(
                     x_label,
@@ -416,7 +515,6 @@ def trajectory_column_mapper(df, key_prefix="0", calc_mode="Auto"):
                     key=f"{key_prefix}_y"
                 )
 
-            # UTM extra inputs (only if needed)
             if coord_type == "UTM (Global)":
                 col3, col4 = st.columns(2)
 
@@ -457,28 +555,27 @@ def trajectory_column_mapper(df, key_prefix="0", calc_mode="Auto"):
                     index=(cols.index(azi_default) + 1) if azi_default in cols else 0,
                     key=f"{key_prefix}_azi"
                 )
-        if use_survey:
-            with st.container():
-                st.caption("📌 Survey-based trajectory (MD controls geometry, TVD is computed output)")
-        survey_method = st.selectbox(
-            "Survey Calculation Method",
-            [
-                "Minimum Curvature",
-                "Balanced Tangential",
-                "Radius of Curvature",
-                "Tangential"
-            ],
-            key=f"{key_prefix}_survey_method"
-        )
+        if calc_mode == "Use Survey (Recalculate)":
+            survey_method = st.selectbox(
+                "Survey Calculation Method",
+                [
+                    "Minimum Curvature",
+                    "Balanced Tangential",
+                    "Radius of Curvature",
+                    "Tangential"
+                ],
+                key=f"{key_prefix}_survey_method"
+            )
+        else:
+            survey_method = "Minimum Curvature"  # default tanpa UI
     else:
         inc = None
         azi = None
 
     dls_default = auto_detect_column(cols, ["dls", "dogleg"])
 
-    # lalu di mapper UI (optional selectbox)
     dls = None
-    if "dls" in cols:
+    if calc_mode != "Use Survey (Recalculate)" and "dls" in cols:
         dls = st.selectbox(
             "Dogleg Severity (DLS)",
             [None] + cols,
@@ -489,14 +586,22 @@ def trajectory_column_mapper(df, key_prefix="0", calc_mode="Auto"):
     mapped_cols = {
         "md": md,
         "tvd": tvd,
-        "x": x if "x" in locals() else None,
-        "y": y if "y" in locals() else None,
+        "x": (
+            x if "x" in locals()
+            else x_default if calc_mode == "Auto Mapping"
+            else None
+        ),
+        "y": (
+            y if "y" in locals()
+            else y_default if calc_mode == "Auto Mapping"
+            else None
+        ),
         "inclination": inc,
         "azimuth": azi,
         "dls": dls   # 🔥 TAMBAHKAN INI
     }
     with st.expander("📏 Unit Mapping", expanded=False):
-        unit_map = build_unit_map(df, mapped_cols, key_prefix)
+        unit_map = build_unit_map(df, mapped_cols, key_prefix, calc_mode)
     # =========================
     # OUTPUT (UNCHANGED)
     # =========================
@@ -505,15 +610,19 @@ def trajectory_column_mapper(df, key_prefix="0", calc_mode="Auto"):
         "tvd": df[tvd]
     })
 
-    # mapped = df.copy()  # 🔥 KEEP ALL ORIGINAL DATA
+    if calc_mode == "Auto Mapping":
 
-    # # rename logical columns (important)
-    # mapped = mapped.rename(columns={
-    #     md: "md",
-    #     tvd: "tvd"
-    # })
+        if x_default and x_default in df.columns:
+            mapped["x"] = df[x_default]
 
-    if cfg["show_xy"]:
+        if y_default and y_default in df.columns:
+            mapped["y"] = df[y_default]
+
+    # =====================================
+    # RAW XY MODE
+    # =====================================
+    elif cfg["show_xy"]:
+
         mapped["x"] = df[x]
         mapped["y"] = df[y]
 
@@ -521,6 +630,9 @@ def trajectory_column_mapper(df, key_prefix="0", calc_mode="Auto"):
         mapped["inclination"] = df[inc]
     if azi:
         mapped["azimuth"] = df[azi]
+
+    if dls:
+        mapped["dls"] = df[dls]
 
     mapped.attrs["coord_type"] = coord_type
     mapped.attrs["is_global"] = coord_type in ["UTM (Global)", "Lat/Lon"]
@@ -583,17 +695,9 @@ def build_xy_from_survey(df, method="Minimum Curvature"):
             dz = dmd * np.cos(inc[i])
 
         elif method == "Balanced Tangential":
-            dx = dmd/2 * (
-                np.sin(inc[i-1])*np.sin(azi[i-1]) +
-                np.sin(inc[i])*np.sin(azi[i])
-            )
-            dy = dmd/2 * (
-                np.sin(inc[i-1])*np.cos(azi[i-1]) +
-                np.sin(inc[i])*np.cos(azi[i])
-            )
-            dz = dmd/2 * (
-                np.cos(inc[i-1]) + np.cos(inc[i])
-            )
+            dx = dmd/2 * (np.sin(inc[i-1])*np.sin(azi[i-1]) + np.sin(inc[i])*np.sin(azi[i]))
+            dy = dmd/2 * (np.sin(inc[i-1])*np.cos(azi[i-1]) + np.sin(inc[i])*np.cos(azi[i]))
+            dz = dmd/2 * (np.cos(inc[i-1]) + np.cos(inc[i]))
 
         elif method == "Radius of Curvature":
             rf = 1
@@ -602,14 +706,11 @@ def build_xy_from_survey(df, method="Minimum Curvature"):
             dz = dmd * rf * np.cos((inc[i-1]+inc[i])/2)
 
         else:
-            # ✅ DEFAULT: Minimum Curvature (existing logic)
             dogleg = np.arccos(
                 np.sin(inc[i-1]) * np.sin(inc[i]) * np.cos(azi[i] - azi[i-1]) +
                 np.cos(inc[i-1]) * np.cos(inc[i])
             )
-
             rf = 1 if dogleg == 0 else (2/dogleg) * np.tan(dogleg/2)
-
             dx = dmd * rf * np.sin(inc[i]) * np.sin(azi[i])
             dy = dmd * rf * np.sin(inc[i]) * np.cos(azi[i])
             dz = dmd * rf * np.cos(inc[i])
@@ -620,7 +721,8 @@ def build_xy_from_survey(df, method="Minimum Curvature"):
 
     df["x"] = x
     df["y"] = y
-    df["tvd"] = z
+    if "tvd" not in df.columns or df["tvd"].isna().all():
+        df["tvd"] = z
 
     df["x"] = x.astype(float)
     df["y"] = y.astype(float)
@@ -635,6 +737,19 @@ def resolve_coordinates(df, wellhead, calc_mode):
 
     df = df.copy()
 
+    if calc_mode == "Use Survey (Recalculate)":
+
+        required = {"md", "inclination", "azimuth"}
+
+        if not required <= set(df.columns):
+            st.error(
+                "❌ Survey recalculation requires MD, Inclination, and Azimuth columns"
+            )
+            return df
+
+        method = df.attrs.get("survey_method", "Minimum Curvature")
+        df = build_xy_from_survey(df, method)
+
     # =====================================
     # 1. TRAJECTORY GENERATION
     # =====================================
@@ -642,10 +757,14 @@ def resolve_coordinates(df, wellhead, calc_mode):
         method = df.attrs.get("survey_method", "Minimum Curvature")
         df = build_xy_from_survey(df, method)
 
-    elif calc_mode == "Auto (Survey Priority)":
-        if {"inclination", "azimuth"} <= set(df.columns):
-            method = df.attrs.get("survey_method", "Minimum Curvature")
-            df = build_xy_from_survey(df, method)
+    elif calc_mode == "Auto Mapping":
+        if "tvd" not in df.columns or df["tvd"].isna().all():
+            st.error("❌ TVD column not found or empty in Auto Mapping mode")
+            st.info("👉 Please switch to 'Use Survey (Recalculate)' mode")
+            return df
+
+        if not {"x", "y"} <= set(df.columns):
+            st.warning("⚠ X/Y not found → spatial analysis may be limited")
 
     # =====================================
     # APPLY WELLHEAD ONLY FOR LOCAL DATA
@@ -653,17 +772,14 @@ def resolve_coordinates(df, wellhead, calc_mode):
     if {"x","y"} <= set(df.columns) and coord_type == "Local (NEU)":
         if wellhead.get("lat") is not None and calc_mode != "Use X/Y (Raw Mapping)":
 
-            # 🔥 DIRECT LAT/LON ANCHOR (NO UTM)
             lat0 = wellhead["lat"]
             lon0 = wellhead["lon"]
 
-            # approx conversion meter → degree
             meters_to_deg_lat = 1 / 111320
             meters_to_deg_lon = 1 / (111320 * np.cos(np.radians(lat0)))
 
             df["lat"] = lat0 + df["y"] * meters_to_deg_lat
             df["lon"] = lon0 + df["x"] * meters_to_deg_lon
-
             df.attrs["is_global"] = True
 
         elif has_valid_utm(wellhead):
@@ -680,22 +796,18 @@ def resolve_coordinates(df, wellhead, calc_mode):
         df["lon"] = pd.to_numeric(df["x"], errors="coerce")
 
     elif coord_type == "UTM (Global)":
-
         df["x_utm"] = pd.to_numeric(df["x"], errors="coerce")
         df["y_utm"] = pd.to_numeric(df["y"], errors="coerce")
 
     elif coord_type == "Local (NEU)":
-
         df["x_local"] = pd.to_numeric(df["x"], errors="coerce")
         df["y_local"] = pd.to_numeric(df["y"], errors="coerce")
 
         if has_valid_utm(wellhead):
-
             df["x_utm"] = df["x_local"] + wellhead["utm_x"]
             df["y_utm"] = df["y_local"] + wellhead["utm_y"]
 
         elif has_valid_latlon(wellhead):
-
             wh_x, wh_y = latlon_to_utm(
                 wellhead["lat"],
                 wellhead["lon"],
@@ -707,7 +819,6 @@ def resolve_coordinates(df, wellhead, calc_mode):
             df["y_utm"] = df["y_local"] + wh_y
 
     else:
-        # fallback (VERY IMPORTANT)
         df["lat"] = None
         df["lon"] = None
             
@@ -741,21 +852,18 @@ def resolve_coordinates(df, wellhead, calc_mode):
                 df.attrs["is_global"] = True
 
         elif mode == "Both (Auto Resolve)":
-
             if has_valid_utm(wellhead):
 
                 df["x"] = df["x_local"] + wellhead["utm_x"]
                 df["y"] = df["y_local"] + wellhead["utm_y"]
 
             elif has_valid_latlon(wellhead):
-
                 utm_x, utm_y = latlon_to_utm(
                     wellhead["lat"],
                     wellhead["lon"],
                     wellhead.get("utm_zone"),
                     wellhead.get("hemisphere", "North")
                 )
-
                 df["x"] = df["x_local"] + utm_x
                 df["y"] = df["y_local"] + utm_y
 
@@ -800,6 +908,10 @@ def resolve_coordinates(df, wellhead, calc_mode):
 
     return df
 
+@st.cache_data(show_spinner=False)
+def cached_resolve(df, wellhead, calc_mode):
+    return resolve_coordinates(df, wellhead, calc_mode)
+
 # =====================================
 # FORMAT VIEW (DISPLAY ONLY)
 # =====================================
@@ -807,23 +919,17 @@ def format_coordinates(df):
     df = df.copy()
 
     if "x_view" in df and "y_view" in df:
-
-        # detect mode dari metadata
         is_global = df.attrs.get("is_global", False)
 
         if is_global:
-            # cek apakah lat/lon
             if "lat" in df and df["lat"].notna().any():
-                # LAT/LON
                 df["x_display"] = df["x_view"].round(6)
                 df["y_display"] = df["y_view"].round(6)
 
             else:
-                # UTM
                 df["x_display"] = df["x_view"].round(2)
                 df["y_display"] = df["y_view"].round(2)
         else:
-            # LOCAL
             df["x_display"] = df["x_view"].round(2)
             df["y_display"] = df["y_view"].round(2)
 
@@ -842,34 +948,78 @@ def resample_trajectory(df,step):
             new_df[c] = np.interp(new_md,df.md,df[c])
     return new_df
 
-
 # ======================================================
 # DLS
 # ======================================================
 def compute_dls(df):
-    if not {"md","inclination","azimuth"} <= set(df.columns):
-        return None
-
     inc = np.radians(df.inclination)
     azi = np.radians(df.azimuth)
 
     dls = np.zeros(len(df))
 
-    for i in range(1,len(df)):
+    for i in range(1, len(df)):
         dmd = df.md.iloc[i] - df.md.iloc[i-1]
         if dmd <= 0:
             continue
 
         dogleg = np.arccos(
-            np.cos(inc[i]-inc[i-1])
-            - np.sin(inc[i-1])*np.sin(inc[i])
-            *(1-np.cos(azi[i]-azi[i-1]))
+            np.sin(inc[i-1]) * np.sin(inc[i]) * np.cos(azi[i] - azi[i-1]) +
+            np.cos(inc[i-1]) * np.cos(inc[i])
         )
 
-        # 🔥 FIXED ENGINE UNIT (ALWAYS METRIC)
-        dls[i] = np.degrees(dogleg) / dmd * 30  # deg/30m fixed
+        # 🔥 PURE BASE UNIT
+        dls[i] = np.degrees(dogleg) / dmd   # deg per meter
 
     return dls
+
+def convert_dls_values(df, from_unit, to_unit):
+    if from_unit == to_unit:
+        return df
+
+    if from_unit == "deg/100ft" and to_unit == "deg/30m":
+        df["dls"] = df["dls"] * (30 / 30.48)
+
+    elif from_unit == "deg/30m" and to_unit == "deg/100ft":
+        df["dls"] = df["dls"] * (30.48 / 30)
+
+    return df
+
+def compute_advanced_metrics(df, mode="Standard"):
+    df = df.copy()
+
+    df["displacement"] = np.sqrt(df["x_local"]**2 + df["y_local"]**2)
+
+    if "azimuth" in df.columns:
+        azi0 = np.radians(df["azimuth"].iloc[0])  # 🔥 azimuth awal (reference)
+        df["vertical_section"] = (df["x_local"] * np.sin(azi0) + df["y_local"] * np.cos(azi0))
+
+    # build & turn rate
+    if {"inclination","azimuth","md"} <= set(df.columns):
+        dmd = df["md"].diff()
+        df["build_rate"] = df["inclination"].diff() / dmd
+        df["turn_rate"] = df["azimuth"].diff() / dmd
+
+    # cumulative DLS
+    if "dls" in df.columns:
+        df["cum_dls"] = df["dls"].fillna(0).cumsum()
+
+    # quality flag
+    df["quality_flag"] = "OK"
+    if "dls" in df:
+        df.loc[df["dls"] > 10, "quality_flag"] = "HIGH_DLS"
+    if df["md"].diff().min() <= 0:
+        df["quality_flag"] = "BAD_MD"
+
+    if mode == "Oilfield projection":
+        # VS pakai azimuth awal (industry standard)
+        azi0 = np.radians(df["azimuth"].iloc[0])
+        df["vertical_section"] = df["x"] * np.sin(azi0) + df["y"] * np.cos(azi0)
+
+    elif mode == "High precision cumulative":
+        if "dls" in df.columns:
+            df["cum_dls"] = np.sqrt(np.cumsum(df["dls"]**2))
+
+    return df
 
 # ======================================================
 # 2D VIEWER
@@ -898,11 +1048,9 @@ def plot_2d(df, x_col, y_col):
     def get_format(col):
         col_lower = col.lower()
 
-        # LAT/LON → high precision
         if "lat" in col_lower or "lon" in col_lower:
             return ".3f"
 
-        # selain itu → NO DECIMAL
         return ".0f"
 
     fig.update_xaxes(tickformat=get_format(x_col))
@@ -919,7 +1067,6 @@ def plot_2d(df, x_col, y_col):
 def compute_metrics(df):
     df = df.copy()
 
-    # force numeric (CRITICAL FIX)
     for c in ["x", "y", "md", "tvd", "inclination", "azimuth", "dls"]:
         if c in df.columns:
             df[c] = pd.to_numeric(df[c], errors="coerce")
@@ -930,7 +1077,10 @@ def compute_metrics(df):
     m["Final TVD"] = df["tvd"].iloc[-1]
 
     # displacement SAFE
-    disp = np.sqrt(df["x"]**2 + df["y"]**2)
+    x = df.get("x_local", df["x"])
+    y = df.get("y_local", df["y"])
+
+    disp = np.sqrt(x**2 + y**2)
     m["Max displacement"] = disp.max()
 
     if "inclination" in df.columns:
@@ -945,12 +1095,12 @@ def compute_metrics(df):
     # total horizontal displacement (end point)
     if {"x","y"} <= set(df.columns):
         m["Total horizontal displacement"] = np.sqrt(
-            df["x"].iloc[-1]**2 + df["y"].iloc[-1]**2
+            x.iloc[-1]**2 + y.iloc[-1]**2
         )
 
     # vertical section (simple proxy)
-    if "tvd" in df:
-        m["Vertical section"] = df["tvd"].iloc[-1]
+    if "vertical_section" in df:
+        m["Vertical section"] = df["vertical_section"].iloc[-1]
 
     # average DLS
     if "dls" in df:
@@ -964,35 +1114,15 @@ def compute_metrics(df):
 def trajectory_style_controls(prefix="style"):
     c1,c2,c3 = st.columns(3)
     with c1:
-        lw = st.slider(
-            "Line thickness",
-            1,10,4,
-            key=f"{prefix}_lw"
-        )
-
-        markers = st.checkbox(
-            "Show markers",
-            True,
-            key=f"{prefix}_markers"
-        )
+        lw = st.slider("Line thickness",1,10,4, key=f"{prefix}_lw")
+        markers = st.checkbox("Show markers", True, key=f"{prefix}_markers")
 
     with c2:
-        arrows = st.checkbox(
-            "Show direction arrows",
-            key=f"{prefix}_arrows"
-        )
-
-        highlight_dls = st.checkbox(
-            "Highlight dogleg severity",
-            key=f"{prefix}_dls"
-        )
+        arrows = st.checkbox("Show direction arrows", key=f"{prefix}_arrows")
+        highlight_dls = st.checkbox("Highlight dogleg severity", key=f"{prefix}_dls")
 
     with c3:
-        color = st.color_picker(
-            "Trajectory color",
-            "#1f77b4",
-            key=f"{prefix}_color"
-        )
+        color = st.color_picker("Trajectory color", "#1f77b4", key=f"{prefix}_color")
 
     with st.expander("🎯 Marker Settings", expanded=False):
         col1, col2, col3 = st.columns(3)
@@ -1003,11 +1133,7 @@ def trajectory_style_controls(prefix="style"):
         with col3:
             kop_color = st.color_picker("KOP color", "#FFA500", key=f"{prefix}_kop_color")
 
-        marker_symbol = st.selectbox(
-            "Marker symbol",
-            ["circle","diamond","square","cross","x"],
-            key=f"{prefix}_marker_symbol"
-        )
+        marker_symbol = st.selectbox("Marker symbol", ["circle","diamond","square","cross","x"], key=f"{prefix}_marker_symbol")
 
     return dict(
         line_width=lw,
@@ -1074,7 +1200,6 @@ def transform_view(df, mode):
         else:
             return df["x"].values, df["y"].values, z
 
-    # fallback
     return df["x"].values, df["y"].values, z
 
 def create_wellhead(lat=None, lon=None, utm_x=None, utm_y=None, utm_zone=None, hemisphere="North"):
@@ -1473,7 +1598,7 @@ def render_trajectory_tab(df_trajectory):
                         calc_mode = st.radio(
                             "Trajectory Mode",
                             [
-                                "Auto (Survey Priority)",
+                                "Auto Mapping",
                                 "Use Survey (Recalculate)",
                                 "Use X/Y (Raw Mapping)"
                             ],
@@ -1484,7 +1609,6 @@ def render_trajectory_tab(df_trajectory):
                         # =============================
                         # CONDITIONAL MAPPER UI
                         # =============================
-
                         if calc_mode == "Use X/Y (Raw Mapping)":
                             st.warning("⚠️ Using RAW X/Y mapping — ensure columns are correct!")
                             df = trajectory_column_mapper(df_raw, str(i), calc_mode)
@@ -1497,26 +1621,53 @@ def render_trajectory_tab(df_trajectory):
                         else:  # AUTO
                             df = trajectory_column_mapper(df_raw, str(i), calc_mode)
 
-                            if {"inclination","azimuth"} <= set(df.columns):
-                                st.success("✔ Survey detected → trajectory rebuilt from INC/AZI")
+                            if calc_mode == "Auto Mapping":
+                                st.info("📌 Auto Mapping: using trajectory as provided in file (no recalculation)")
                             else:
                                 st.warning("⚠ Survey not found → fallback to X/Y mapping")
 
                         if wellhead["hemisphere"] not in ["North", "South"]:
                             st.warning(f"{name}: Invalid hemisphere, fallback to North")
+
                         unit_map = df.attrs.get("unit_map", {})
 
                         df = convert_to_metric(df, unit_map)
-                        st.write("DEBUG WELLHEAD:", wellhead)
-                        df = resolve_coordinates(df, wellhead, calc_mode)
+                        df = cached_resolve(df, wellhead, calc_mode)
+                        if calc_mode == "Use Survey (Recalculate)":
+                            df.attrs["tvd_source"] = "computed"
+
+                        elif calc_mode == "Auto Mapping":
+                            if "tvd" in df.columns and not df["tvd"].isna().all():
+                                df.attrs["tvd_source"] = "original"
+                            else:
+                                df.attrs["tvd_source"] = "missing"
+
+                        else:
+                            df.attrs["tvd_source"] = "original"
+
+                        # =====================================
+                        # DLS SOURCE OF TRUTH (FIXED)
+                        # =====================================
+                        dls_col = unit_map.get("dls", {}).get("column")
+
+                        has_survey = {"md", "inclination", "azimuth"} <= set(df.columns)
+
+                        if dls_col and dls_col in df.columns:
+                            df["dls"] = pd.to_numeric(df[dls_col], errors="coerce")
+                            df.attrs["dls_source"] = "original"
+
+                        elif has_survey:
+                            df["dls"] = compute_dls(df)
+                            df.attrs["dls_source"] = "computed"
+
+                        else:
+                            df["dls"] = np.nan
+                            df.attrs["dls_source"] = "missing"
 
                         # ✅ VALIDASI TRAJECTORY (TAMBAHKAN DI SINI)
                         if df["x"].std() == 0 and df["y"].std() == 0:
                             st.warning("⚠️ Trajectory has no spatial variation")
-                        if calc_mode != "Use X/Y (Raw Mapping)" and {"inclination","azimuth"} <= set(df.columns):
-                            st.info("ℹ️ X/Y mapping is ignored because trajectory is recalculated from survey (INC/AZI).")
                         if calc_mode == "Use X/Y (Raw Mapping)":
-
                             if df["x"].isna().all() or df["y"].isna().all():
                                 st.error("❌ X/Y mapping invalid — all values are NaN")
 
@@ -1557,6 +1708,11 @@ def render_trajectory_tab(df_trajectory):
                         )
 
                         style = trajectory_style_controls(f"style_{i}")
+                        analytics_mode = st.selectbox(
+                            "Analytics Mode",
+                            ["Standard", "Oilfield projection", "High precision cumulative"],
+                            key=f"analytics_{i}"
+                        )
 
             # =============================
             # PROCESSING
@@ -1566,15 +1722,25 @@ def render_trajectory_tab(df_trajectory):
                 df = resample_trajectory(df, resample_step)
                 df.attrs = attrs
             df = apply_reference(df, reference, wellhead)
-            dls = compute_dls(df)
-            if dls is not None:
-                df["dls"] = dls
+            unit_map = df.attrs.get("unit_map", {})
+            dls_col = unit_map.get("dls", {}).get("column")
+            unit_map = df.attrs.get("unit_map", {})
+            dls_col = unit_map.get("dls", {}).get("column")
+            dls_col = unit_map.get("dls", {}).get("column")
 
-                if output_unit == "Imperial (ft)":
-                    df["dls"] = df["dls"] * (100 / 30)
+            tvd_status = get_data_status_icon(df.attrs.get("tvd_source"), "TVD")
+            dls_status = get_data_status_icon(df.attrs.get("dls_source"), "DLS")
+
+            st.markdown(f"""
+            {tvd_status}  
+            {dls_status}
+            """)
+
             unit_map = df.attrs.get("unit_map", {})
             df = convert_to_output(df, output_unit, unit_map)
             df = format_coordinates(df)
+            df = compute_advanced_metrics(df, analytics_mode)
+
             # =============================
             # QUALITY CHECK (ENGINEERING)
             # =============================
@@ -1582,8 +1748,15 @@ def render_trajectory_tab(df_trajectory):
             if not df["md"].is_monotonic_increasing:
                 st.error(f"❌ {name}: MD must be increasing")
             # Dogleg spike
-            if "dls" in df and df["dls"].max() > 10:
-                st.warning(f"⚠ {name}: High DLS detected (>10 deg/30m)")
+            dls_unit = df.attrs.get("units", {}).get("dls", "deg/30m")
+            if "dls" in df:
+                max_dls = df["dls"].max()
+                if dls_unit == "deg/100ft":
+                    threshold = 10.16   # equivalent dari 10 deg/30m
+                else:
+                    threshold = 10
+                if max_dls > threshold:
+                    st.warning(f"⚠ {name}: High DLS detected (>{threshold:.2f} {dls_unit})")
             # Trajectory jump
             if {"x","y"} <= set(df.columns):
                 dist = np.sqrt(np.diff(df["x"])**2 + np.diff(df["y"])**2)
@@ -1596,7 +1769,6 @@ def render_trajectory_tab(df_trajectory):
             df.attrs["visible"]=show
 
             trajectories.append((name,df))
-
 
     # =============================
     # 3D plot (V1 STYLE)
@@ -1612,9 +1784,48 @@ def render_trajectory_tab(df_trajectory):
         horizontal=True,
         key="view_mode_3d"
     )
+    
+    # =============================
+    # ADVANCED TRAJECTORY CALC
+    # =============================
+    # cumulative DLS
+    if "dls" in df.columns:
+        df["cum_dls"] = df["dls"].fillna(0).cumsum()
+
+
+    units = df.attrs.get("units", {})
+
+    hovertemplate = (
+        "<span style='font-family:monospace'>"
+        "Well : %{customdata[0]}<br>"
+        "MD   : %{customdata[1]:.1f} " + units.get('md','') + "<br>"
+        "TVD  : %{customdata[2]:.1f} " + units.get('tvd','') + "<br>"
+        "INC  : %{customdata[3]:.2f} deg<br>"
+        "AZI  : %{customdata[4]:.2f} deg<br>"
+        "DLS  : %{customdata[5]:.2f} " + units.get('dls','') + "<br>"
+        "Disp : %{customdata[6]:.1f} " + units.get('x','') + "<br>"
+        "VS   : %{customdata[7]:.1f} " + units.get('x','') +
+        "</span><extra></extra>"
+    )
 
     fig = go.Figure()
     for name, df in trajectories:
+        n = len(df)
+        def safe(col):
+            if col in df and df[col] is not None:
+                return pd.to_numeric(df[col], errors="coerce").to_numpy()
+            return np.full(n, np.nan)
+
+        customdata = np.column_stack([
+            np.full(n, name),
+            safe("md"),
+            safe("tvd"),
+            safe("inclination"),
+            safe("azimuth"),
+            safe("dls"),
+            safe("displacement"),
+            safe("vertical_section")
+        ])
 
         if not df.attrs.get("visible", True):
             continue
@@ -1655,6 +1866,8 @@ def render_trajectory_tab(df_trajectory):
                 x=x,
                 y=y,
                 z=z,
+                customdata=customdata,
+                hovertemplate=hovertemplate,
                 mode="lines+markers" if style["markers"] else "lines",
                 line=dict(
                     width=style["line_width"],
@@ -1792,7 +2005,7 @@ def render_trajectory_tab(df_trajectory):
             aspectratio=dict(
                 x=1,
                 y=1,
-                z=1   # 🔥 ini yang bikin TVD tidak terlalu “tinggi”
+                z=1
             ),
             zaxis=dict(autorange="reversed"),
             camera=dict(eye=dict(x=1.6, y=1.6, z=1.2))
@@ -1825,9 +2038,7 @@ def render_trajectory_tab(df_trajectory):
     )
 
     fig.update_layout(scene=dict(zaxis=dict(autorange="reversed")), height=900)
-
     st.plotly_chart(fig,use_container_width=True,key="plot3d")
-
 
     # =============================
     # 2D viewer
@@ -1904,7 +2115,7 @@ def render_trajectory_tab(df_trajectory):
         for name,df in trajectories:
             with st.expander(f"{name}"):
                 df_clean = df.drop(columns=["x_view", "y_view"], errors="ignore")
-                df_clean = df_clean.drop(columns=["x", "y"], errors="ignore")
+                df_clean = df_clean.drop(columns=["x", "y", "x_display", "y_display"], errors="ignore")
                 df_clean = add_utm_zone_column(df_clean)
                 df_display = add_units_to_header(df_clean)
                 st.dataframe(df_display, use_container_width=True)
@@ -1928,7 +2139,7 @@ def render_trajectory_tab(df_trajectory):
         combined_df = pd.concat(
             [
                 add_utm_zone_column(
-                    df.drop(columns=["x_view", "y_view", "x", "y"], errors="ignore")
+                    df.drop(columns=["x_view", "y_view", "x", "y", "x_display", "y_display"], errors="ignore")
                 ).assign(well_name=name)
                 for name,df in visible_traj
             ], ignore_index=True
@@ -1961,7 +2172,7 @@ def render_trajectory_tab(df_trajectory):
         # download per well
         for name,df in trajectories:
             if fmt=="CSV":
-                df_download = df.drop(columns=["x_view", "y_view"], errors="ignore")
+                df_download = df.drop(columns=["x_view", "y_view", "x_display", "y_display"], errors="ignore")
                 df_download = add_utm_zone_column(df_download)
                 df_download = add_units_to_header(df_download)
                 st.download_button(
@@ -1974,7 +2185,7 @@ def render_trajectory_tab(df_trajectory):
             else:
                 buf = BytesIO()
                 with pd.ExcelWriter(buf,engine="xlsxwriter") as w:
-                    df_download = df.drop(columns=["x_view", "y_view"], errors="ignore")
+                    df_download = df.drop(columns=["x_view", "y_view", "x", "y", "x_display", "y_display"], errors="ignore")
                     df_download = add_utm_zone_column(df_download)
                     df_download = add_units_to_header(df_download)
                     df_download.to_excel(w, sheet_name=name[:31], index=False)
