@@ -736,6 +736,9 @@ def resolve_coordinates(df, wellhead, calc_mode):
     is_global = df.attrs.get("is_global", False)
 
     df = df.copy()
+    for c in ["x", "y", "md", "tvd"]:
+        if c in df.columns:
+            df[c] = pd.to_numeric(df[c], errors="coerce")
 
     if calc_mode == "Use Survey (Recalculate)":
 
@@ -2139,7 +2142,7 @@ def render_trajectory_tab(df_trajectory):
         combined_df = pd.concat(
             [
                 add_utm_zone_column(
-                    df.drop(columns=["x_view", "y_view", "x", "y", "x_display", "y_display"], errors="ignore")
+                    df.drop(columns=["x_view", "y_view", "x", "y", "x_display", "y_display", "Easting", "Northing"], errors="ignore")
                 ).assign(well_name=name)
                 for name,df in visible_traj
             ], ignore_index=True
@@ -2172,7 +2175,7 @@ def render_trajectory_tab(df_trajectory):
         # download per well
         for name,df in trajectories:
             if fmt=="CSV":
-                df_download = df.drop(columns=["x_view", "y_view", "x_display", "y_display"], errors="ignore")
+                df_download = df.drop(columns=["x_view", "y_view", "x", "y", "x_display", "y_display", "Easting", "Northing"], errors="ignore")
                 df_download = add_utm_zone_column(df_download)
                 df_download = add_units_to_header(df_download)
                 st.download_button(
@@ -2185,7 +2188,7 @@ def render_trajectory_tab(df_trajectory):
             else:
                 buf = BytesIO()
                 with pd.ExcelWriter(buf,engine="xlsxwriter") as w:
-                    df_download = df.drop(columns=["x_view", "y_view", "x", "y", "x_display", "y_display"], errors="ignore")
+                    df_download = df.drop(columns=["x_view", "y_view", "x", "y", "x_display", "y_display", "Easting", "Northing"], errors="ignore")
                     df_download = add_utm_zone_column(df_download)
                     df_download = add_units_to_header(df_download)
                     df_download.to_excel(w, sheet_name=name[:31], index=False)
