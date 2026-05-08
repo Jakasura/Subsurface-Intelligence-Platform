@@ -7,6 +7,9 @@ from .generate_reports import build_pad_map_report
 from pyproj import Transformer
 from math import sqrt
 from .pad_map_utils import build_global_slot_coordinates
+import hashlib
+import io
+import csv
 
 
 DEFAULT_COLOR_PALETTE = [
@@ -114,18 +117,6 @@ def build_geo_hover(row, point_type="Location", show_well=True, show_slot=True, 
         f"<extra></extra>"
     )
     return hover
-
-def build_trajectory_to_well_map(df_manual):
-    mapping = {}
-    if df_manual is None or df_manual.empty:
-        return mapping
-
-    for _, row in df_manual.iterrows():
-        traj = str(row.get("Trajectory", "")).strip()
-        well = str(row.get("Well", "")).strip()
-        if traj != "" and well != "":
-            mapping[traj] = well
-    return mapping
 
 def apply_offsets_to_wells(df_manual):
     if df_manual is None or df_manual.empty:
@@ -266,6 +257,18 @@ def is_valid_coord(lat, lon):
     except:
         return False
 
+def build_trajectory_to_well_map(df_manual):
+    mapping = {}
+    if df_manual is None or df_manual.empty:
+        return mapping
+
+    for _, row in df_manual.iterrows():
+        traj = str(row.get("Trajectory", "")).strip()
+        well = str(row.get("Well", "")).strip()
+        if traj != "" and well != "":
+            mapping[traj] = well
+    return mapping
+
 def build_trajectory_anchor_map(df_manual):
     anchor_map = {}
 
@@ -351,8 +354,8 @@ def extract_trajectory_paths(df_trajectory, manual_df=None):
             "lon": "Longitude",
             "longitude": "Longitude",
             "LON": "Longitude",
-            "x": "Offset X",
-            "y": "Offset Y",
+            "dispew": "Offset X",
+            "dispns": "Offset Y",
             "X": "Offset X",
             "Y": "Offset Y"
         }
@@ -362,13 +365,36 @@ def extract_trajectory_paths(df_trajectory, manual_df=None):
     def process_single_well(well_name, well_df):
         temp = normalize_traj(well_df.copy())
         temp["Well"] = str(well_name)
-        has_geo = ("Latitude" in temp.columns and "Longitude" in temp.columns)
+        has_geo = (
+            "Latitude" in temp.columns and
+            "Longitude" in temp.columns
+        )
 
         if has_geo:
-            lat_ok = pd.to_numeric(temp["Latitude"], errors="coerce").notna().any()
-            lon_ok = pd.to_numeric(temp["Longitude"], errors="coerce").notna().any()
 
-            if lat_ok and lon_ok:
+            lat_series = pd.to_numeric(
+                temp["Latitude"],
+                errors="coerce"
+            )
+
+            lon_series = pd.to_numeric(
+                temp["Longitude"],
+                errors="coerce"
+            )
+
+            valid_mask = (
+                lat_series.notna() &
+                lon_series.notna() &
+                (lat_series != 0) &
+                (lon_series != 0) &
+                (lat_series.between(-90, 90)) &
+                (lon_series.between(-180, 180))
+            )
+
+            # trajectory memang sudah geo
+            if valid_mask.any():
+                temp["Latitude"] = lat_series
+                temp["Longitude"] = lon_series
                 return temp
 
         resolved_well = str(well_name)
@@ -403,13 +429,7 @@ def extract_trajectory_paths(df_trajectory, manual_df=None):
         temp = normalize_traj(df_trajectory.copy())
         if "Well" in temp.columns:
 
-            for well_name in (
-                temp["Well"]
-                .dropna()
-                .astype(str)
-                .unique()
-            ):
-
+            for well_name in (temp["Well"].dropna().astype(str).unique()):
                 well_df = temp[
                     temp["Well"].astype(str)
                     == str(well_name)
@@ -528,14 +548,6 @@ def get_pad_reference(pad_name):
         return None
 
     return row.iloc[0]
-
-@st.cache_data(show_spinner=False)
-def cached_convert_pad_slots(df_hash):
-    return convert_pad_slots_to_geo(df_hash)
-
-@st.cache_data(show_spinner=False)
-def cached_extract_trajectory(df_hash, manual_hash):
-    return extract_trajectory_paths(df_hash, manual_hash)
 
 # Surface Coordinate Map / Factory Visualization
 def build_surface_coordinate_map(
@@ -847,7 +859,7 @@ def plot_real_map_overlay(
     # SLOT GEO
     # =====================================================
     if df_slots is not None and not df_slots.empty:
-        slot_geo = cached_convert_pad_slots(df_slots)
+        slot_geo = convert_pad_slots_to_geo(df_slots)
 
     # ==========================================
     # HELPER → HEX to RGBA
@@ -1139,14 +1151,46 @@ def plot_real_map_overlay(
     # TRAJECTORIES
     # =====================================================
     if show_trajectories:
-        traj_df = cached_extract_trajectory(df_trajectory, manual_geo)
+        traj_df = extract_trajectory_paths(df_trajectory, manual_geo)
         if not traj_df.empty:
-            if "Latitude" not in traj_df.columns or "Longitude" not in traj_df.columns:
+            lat_valid = False
+            lon_valid = False
+
+            if "Latitude" in traj_df.columns:
+                lat_valid = (
+                    pd.to_numeric(
+                        traj_df["Latitude"],
+                        errors="coerce"
+                    )
+                    .replace(0, np.nan)
+                    .notna()
+                    .any()
+                )
+
+            if "Longitude" in traj_df.columns:
+                lon_valid = (
+                    pd.to_numeric(
+                        traj_df["Longitude"],
+                        errors="coerce"
+                    )
+                    .replace(0, np.nan)
+                    .notna()
+                    .any()
+                )
+
+            if not (lat_valid and lon_valid):
+
                 if "y" in traj_df.columns:
                     traj_df["Offset Y"] = traj_df["y"]
+
                 if "x" in traj_df.columns:
                     traj_df["Offset X"] = traj_df["x"]
-                traj_df = convert_local_to_latlon(traj_df, ref_lat, ref_lon)
+
+                traj_df = convert_local_to_latlon(
+                    traj_df,
+                    ref_lat,
+                    ref_lon
+                )
 
             if "Well" in traj_df.columns:
                 well_color_lookup = {}
@@ -1233,22 +1277,60 @@ def plot_real_map_overlay(
         ref_lon
     )
 
+    # =====================================================
+    # MAP STYLE CONFIG
+    # =====================================================
+    if map_style == "terrain-clean":
+        map_config = dict(
+
+            style="white-bg",
+
+            layers=[
+                {
+                    "below": "traces",
+
+                    "sourcetype": "raster",
+
+                    "sourceattribution": "OpenTopo",
+
+                    "source": [
+                        "https://tile.opentopomap.org/{z}/{x}/{y}.png"
+                    ],
+
+                    "opacity": 1.0
+                }
+            ]
+        )
+
+    else:
+        map_config = dict(
+            style=map_style
+        )
+
+    # =====================================================
+    # LAYOUT
+    # =====================================================
     fig.update_layout(
         height=900,
+
         map=dict(
-            style=map_style,
             center=dict(
                 lat=center_lat,
                 lon=center_lon
             ),
-            zoom=14
+            zoom=14,
+
+            # inject style config
+            **map_config
         ),
+
         margin=dict(
             l=0,
             r=0,
             t=50,
             b=0
         ),
+
         title="🌍 Real Map Overlay | PAD + Boundaries + Wells + Trajectories"
     )
 
@@ -2399,11 +2481,6 @@ def render_pad_map_tab(df_trajectory):
                     clear_all_pads()
 
         else:
-
-            import hashlib
-            import io
-            import csv
-
             st.info(
                 "Bulk upload PAD configuration using CSV/XLSX/TXT. "
                 "Supports comma (,), tab, semicolon (;), pipe (|) separators automatically."
@@ -2563,9 +2640,7 @@ def render_pad_map_tab(df_trajectory):
                             for c in bulk_pad_df.columns
                         ]
 
-                        # ---------------------------------
-                        # REQUIRED COLUMNS
-                        # ---------------------------------
+
                         required_cols = [
                             "Pad Name",
                             "Coord Mode",
@@ -2573,26 +2648,11 @@ def render_pad_map_tab(df_trajectory):
                             "Layout"
                         ]
 
-                        missing_cols = [
-                            c for c in required_cols
-                            if c not in bulk_pad_df.columns
-                        ]
-
+                        missing_cols = [c for c in required_cols if c not in bulk_pad_df.columns]
                         if missing_cols:
-                            st.error(
-                                f"Missing required columns: {missing_cols}"
-                            )
-
-                            st.write(
-                                "Detected columns:",
-                                bulk_pad_df.columns.tolist()
-                            )
-
+                            st.error(f"Missing required columns: {missing_cols}")
+                            st.write("Detected columns:", bulk_pad_df.columns.tolist())
                         else:
-
-                            # ---------------------------------
-                            # ENSURE OPTIONAL COLUMNS
-                            # ---------------------------------
                             optional_defaults = {
                                 "Slot Prefix": "",
                                 "Slot Start": 1,
@@ -2614,9 +2674,6 @@ def render_pad_map_tab(df_trajectory):
                                 if col not in bulk_pad_df.columns:
                                     bulk_pad_df[col] = default_val
 
-                            # ---------------------------------
-                            # BOOLEAN NORMALIZATION
-                            # ---------------------------------
                             for bool_col in ["Show Pad", "Delete"]:
                                 bulk_pad_df[bool_col] = (
                                     bulk_pad_df[bool_col]
@@ -2634,9 +2691,6 @@ def render_pad_map_tab(df_trajectory):
                                     .fillna(False)
                                 )
 
-                            # ---------------------------------
-                            # PAD NAME CLEAN
-                            # ---------------------------------
                             bulk_pad_df["Pad Name Clean"] = (
                                 bulk_pad_df["Pad Name"]
                                 .astype(str)
@@ -2644,19 +2698,8 @@ def render_pad_map_tab(df_trajectory):
                                 .str.lower()
                             )
 
-                            # ---------------------------------
-                            # REMOVE DUPLICATE INSIDE FILE
-                            # ---------------------------------
-                            bulk_pad_df = bulk_pad_df.drop_duplicates(
-                                subset=["Pad Name Clean"],
-                                keep="first"
-                            )
-
-                            # ---------------------------------
-                            # REMOVE DUPLICATE WITH MASTER TABLE
-                            # ---------------------------------
+                            bulk_pad_df = bulk_pad_df.drop_duplicates(subset=["Pad Name Clean"], keep="first")
                             existing_pads_clean = []
-
                             if not st.session_state.pad_config_df.empty:
                                 existing_pads_clean = (
                                     st.session_state.pad_config_df["Pad Name"]
@@ -2674,11 +2717,7 @@ def render_pad_map_tab(df_trajectory):
                                 errors="ignore"
                             )
 
-                            # ---------------------------------
-                            # APPEND NEW ONLY
-                            # ---------------------------------
                             if not new_bulk_pad_df.empty:
-
                                 st.session_state.pad_config_df = pd.concat(
                                     [
                                         st.session_state.pad_config_df,
@@ -2686,44 +2725,25 @@ def render_pad_map_tab(df_trajectory):
                                     ],
                                     ignore_index=True
                                 )
-
-                                st.success(
-                                    f"Successfully imported {len(new_bulk_pad_df)} new PAD(s)."
-                                )
-
+                                st.success(f"Successfully imported {len(new_bulk_pad_df)} new PAD(s).")
                             else:
-                                st.warning(
-                                    "No new PAD imported. All PAD names already exist."
-                                )
-
-                            # ---------------------------------
-                            # SAVE HASH
-                            # ---------------------------------
+                                st.warning("No new PAD imported. All PAD names already exist.")
                             st.session_state.last_uploaded_pad_file_hash = file_hash
 
                     except Exception as e:
-                        st.error(
-                            f"PAD upload failed: {e}"
-                        )
+                        st.error(f"PAD upload failed: {e}")
 
             # ---------------------------------------------
             # BULK ACTIONS
             # ---------------------------------------------
             pb1, pb2 = st.columns(2)
-
             with pb1:
-                if st.button(
-                    "🗑 Clear Uploaded PAD Batch",
-                    use_container_width=True
-                ):
+                if st.button("🗑 Clear Uploaded PAD Batch", use_container_width=True):
                     st.session_state.last_uploaded_pad_file_hash = None
                     st.success("PAD upload tracker reset.")
 
             with pb2:
-                if st.button(
-                    "🧹 Remove Duplicate PADs",
-                    use_container_width=True
-                ):
+                if st.button("🧹 Remove Duplicate PADs", use_container_width=True):
                     if not st.session_state.pad_config_df.empty:
                         st.session_state.pad_config_df["Pad Name Clean"] = (
                             st.session_state.pad_config_df["Pad Name"]
@@ -2741,7 +2761,6 @@ def render_pad_map_tab(df_trajectory):
                             .drop(columns=["Pad Name Clean"])
                             .reset_index(drop=True)
                         )
-
                         st.success("Duplicate PAD names removed.")
 
         # ==================================================
@@ -2755,89 +2774,24 @@ def render_pad_map_tab(df_trajectory):
             key="multi_pad_editor_v3",
             height=220,
             column_config={
-                "Pad Name": st.column_config.TextColumn(
-                    "Pad Name"
-                ),
-
-                "Coord Mode": st.column_config.SelectboxColumn(
-                    "Coord Mode",
-                    options=[
-                        "Lat/Lon",
-                        "UTM",
-                        "Local XY"
-                    ]
-                ),
-
-                "Slots": st.column_config.NumberColumn(
-                    "Slots"
-                ),
-
-                "Layout": st.column_config.SelectboxColumn(
-                    "Layout",
-                    options=[
-                        "Grid",
-                        "East-West",
-                        "North-South"
-                    ]
-                ),
-
-                "Slot Prefix": st.column_config.TextColumn(
-                    "Slot Prefix"
-                ),
-
-                "Slot Start": st.column_config.NumberColumn(
-                    "Slot Start"
-                ),
-
-                "Spacing X": st.column_config.NumberColumn(
-                    "Spacing X"
-                ),
-
-                "Spacing Y": st.column_config.NumberColumn(
-                    "Spacing Y"
-                ),
-
-                "Latitude": st.column_config.NumberColumn(
-                    "Latitude",
-                    format="%.6f"
-                ),
-
-                "Longitude": st.column_config.NumberColumn(
-                    "Longitude",
-                    format="%.6f"
-                ),
-
-                "Easting": st.column_config.NumberColumn(
-                    "Easting"
-                ),
-
-                "Northing": st.column_config.NumberColumn(
-                    "Northing"
-                ),
-
-                "Zone": st.column_config.TextColumn(
-                    "Zone"
-                ),
-
-                "Local X": st.column_config.NumberColumn(
-                    "Local X"
-                ),
-
-                "Local Y": st.column_config.NumberColumn(
-                    "Local Y"
-                ),
-
-                "Show Pad": st.column_config.CheckboxColumn(
-                    "Visible"
-                ),
-
-                "Pad Color": st.column_config.TextColumn(
-                    "Pad Color"
-                ),
-
-                "Delete": st.column_config.CheckboxColumn(
-                    "Delete"
-                )
+                "Pad Name": st.column_config.TextColumn("Pad Name"),
+                "Coord Mode": st.column_config.SelectboxColumn("Coord Mode", options=["Lat/Lon", "UTM", "Local XY"]),
+                "Slots": st.column_config.NumberColumn("Slots"),
+                "Layout": st.column_config.SelectboxColumn("Layout", options=["Grid", "East-West", "North-South"]),
+                "Slot Prefix": st.column_config.TextColumn("Slot Prefix"),
+                "Slot Start": st.column_config.NumberColumn("Slot Start"),
+                "Spacing X": st.column_config.NumberColumn("Spacing X"),
+                "Spacing Y": st.column_config.NumberColumn("Spacing Y"),
+                "Latitude": st.column_config.NumberColumn("Latitude", format="%.6f"),
+                "Longitude": st.column_config.NumberColumn("Longitude", format="%.6f"),
+                "Easting": st.column_config.NumberColumn("Easting"),
+                "Northing": st.column_config.NumberColumn("Northing"),
+                "Zone": st.column_config.TextColumn("Zone"),
+                "Local X": st.column_config.NumberColumn("Local X"),
+                "Local Y": st.column_config.NumberColumn("Local Y"),
+                "Show Pad": st.column_config.CheckboxColumn("Visible"),
+                "Pad Color": st.column_config.TextColumn("Pad Color"),
+                "Delete": st.column_config.CheckboxColumn("Delete")
             }
         )
 
@@ -2991,10 +2945,6 @@ def render_pad_map_tab(df_trajectory):
             # MODE 2 — EXCEL BULK IMPORT (UPGRADED: NO DUPLICATE RERUN IMPORT)
             # =====================================================
             else:
-                import hashlib
-                import io
-                import csv
-
                 def smart_read_file(uploaded_file):
 
                     filename = uploaded_file.name.lower()
@@ -3239,42 +3189,15 @@ def render_pad_map_tab(df_trajectory):
                                     .replace("", np.nan)
                                 )
 
-                                invalid_pads = bulk_df[
-                                    bulk_df["Pad Name"].isna() |
-                                    ~bulk_df["Pad Name"].isin(valid_pads)
-                                ]
-
-                                # ---------------------------------
-                                # VALIDATE TRAJ LINK
-                                # ---------------------------------
-                                valid_traj = [
-                                    str(x)
-                                    for x in loaded_wells
-                                ]
-
-                                invalid_traj = bulk_df[
-                                    ~bulk_df["Trajectory"]
-                                    .astype(str)
-                                    .isin(valid_traj)
-                                ]
-
+                                invalid_pads = bulk_df[bulk_df["Pad Name"].isna() | ~bulk_df["Pad Name"].isin(valid_pads)]
+                                valid_traj = [str(x) for x in loaded_wells]
+                                invalid_traj = bulk_df[~bulk_df["Trajectory"].astype(str).isin(valid_traj)]
                                 if not invalid_pads.empty:
-                                    st.error(
-                                        f"Invalid Pad Names detected: "
-                                        f"{invalid_pads['Pad Name'].unique().tolist()}"
-                                    )
-
+                                    st.error(f"Invalid Pad Names detected: " f"{invalid_pads['Pad Name'].unique().tolist()}")
                                 elif not invalid_traj.empty:
-                                    st.error(
-                                        f"Invalid Trajectory Names detected: "
-                                        f"{invalid_traj['Trajectory'].unique().tolist()}"
-                                    )
+                                    st.error(f"Invalid Trajectory Names detected: " f"{invalid_traj['Trajectory'].unique().tolist()}")
 
                                 else:
-
-                                    # ---------------------------------
-                                    # ENSURE UI COLUMNS EXIST
-                                    # ---------------------------------
                                     for col in [
                                         "Latitude",
                                         "Longitude",
@@ -3291,25 +3214,10 @@ def render_pad_map_tab(df_trajectory):
                                         "Delete"
                                     ]:
                                         if col not in bulk_df.columns:
-                                            bulk_df[col] = (
-                                                False
-                                                if col == "Delete"
-                                                else ""
-                                            )
+                                            bulk_df[col] = (False if col == "Delete" else "")
 
-                                    # ---------------------------------
-                                    # DUPLICATE WELL FILTER
-                                    # Prevent same wells from same upload
-                                    # ---------------------------------
-                                    existing_df = st.session_state.get(
-                                        "pad_manual_metadata",
-                                        pd.DataFrame()
-                                    )
-
-                                    if (
-                                        not existing_df.empty
-                                        and "Well" in existing_df.columns
-                                    ):
+                                    existing_df = st.session_state.get("pad_manual_metadata", pd.DataFrame())
+                                    if (not existing_df.empty and "Well" in existing_df.columns):
                                         existing_wells = (
                                             existing_df["Well"]
                                             .astype(str)
@@ -3328,7 +3236,6 @@ def render_pad_map_tab(df_trajectory):
                                     # APPEND ONLY NEW WELLS
                                     # ---------------------------------
                                     if not bulk_df.empty:
-
                                         st.session_state.pad_manual_metadata = pd.concat(
                                             [
                                                 st.session_state.get(
@@ -3339,15 +3246,9 @@ def render_pad_map_tab(df_trajectory):
                                             ],
                                             ignore_index=True
                                         )
-
-                                        st.success(
-                                            f"Successfully imported {len(bulk_df)} new wells."
-                                        )
-
+                                        st.success(f"Successfully imported {len(bulk_df)} new wells.")
                                     else:
-                                        st.warning(
-                                            "No new wells imported. All uploaded wells already exist."
-                                        )
+                                        st.warning("No new wells imported. All uploaded wells already exist.")
 
                                     # ---------------------------------
                                     # SAVE HASH
@@ -3421,12 +3322,8 @@ def render_pad_map_tab(df_trajectory):
             # =====================================================
             # COMMON WELL TABLE
             # =====================================================
-            st.info(
-                "Trajectory paths automatically anchor to matching WELL surface coordinates."
-            )
-
+            st.info("Trajectory paths automatically anchor to matching WELL surface coordinates.")
             st.markdown("### 📋 Well Metadata")
-
             df = st.session_state.get("pad_manual_metadata", pd.DataFrame()).copy()
 
             # FORCE FIX TYPE
@@ -3450,35 +3347,14 @@ def render_pad_map_tab(df_trajectory):
                             .tolist()
                         )
                     ),
-
-                    "Trajectory": st.column_config.SelectboxColumn(
-                        "Trajectory",
-                        options=loaded_wells
-                    ),
-
-                    "Coord Mode": st.column_config.SelectboxColumn(
-                        "Coord Mode",
-                        options=["Local XY", "Lat/Lon", "UTM"]
-                    ),
-
-                    "Latitude": st.column_config.NumberColumn(
-                        format="%.6f"
-                    ),
-
-                    "Longitude": st.column_config.NumberColumn(
-                        format="%.6f"
-                    ),
-
-                    "Comment": st.column_config.TextColumn(
-                        width="large"
-                    ),
-
-                    "Delete": st.column_config.CheckboxColumn(
-                        "Delete"
-                    )
+                    "Trajectory": st.column_config.SelectboxColumn("Trajectory", options=loaded_wells),
+                    "Coord Mode": st.column_config.SelectboxColumn("Coord Mode", options=["Local XY", "Lat/Lon", "UTM"]),
+                    "Latitude": st.column_config.NumberColumn(format="%.6f"),
+                    "Longitude": st.column_config.NumberColumn(format="%.6f"),
+                    "Comment": st.column_config.TextColumn(width="large"),
+                    "Delete": st.column_config.CheckboxColumn("Delete")
                 }
             )
-
             st.session_state.pad_manual_metadata = manual_df.copy()
 
         # ---------------------------------------------
@@ -3551,14 +3427,9 @@ def render_pad_map_tab(df_trajectory):
 
             "Slots": len(df_slots),
 
-            # OLD:
-            # "Trajectory Wells": len(loaded_wells),
-
             # NEW:
             "Active Wells": active_well_count,
-
             "Linked Trajectories": active_trajectory_count,
-
             "Visible Pads": (
                 int(
                     st.session_state.pad_config_df["Show Pad"]
@@ -3632,7 +3503,8 @@ def render_pad_map_tab(df_trajectory):
                 "carto-darkmatter",
                 "open-street-map",
                 "carto-positron",
-                "satellite-streets"
+                "satellite-streets",
+                "terrain-clean"
             ]
         )
 
@@ -4144,11 +4016,7 @@ def render_pad_map_tab(df_trajectory):
                 )
 
             with qa_tabs[4]:
-                st.dataframe(
-                    filtered_slots,
-                    use_container_width=True,
-                    height=500
-                )
+                st.dataframe(filtered_slots, use_container_width=True, height=500)
 
             # =====================================================
             # EXPORTABLE REPORT
