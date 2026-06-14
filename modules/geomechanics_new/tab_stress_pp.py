@@ -4,7 +4,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from .geomech_core import depth_to_meter
 
-from utils.state_manager import get_df, add_column, set_result, get_grouped_curve_options_geomech
+from utils.state_manager import get_masked_df, add_column, set_result, get_grouped_curve_options_geomech
 from .geomech_core import *
 from modules.geomechanics_new.helpers import detect_depth_column, detect_las_depth_unit
 from .debug.debug_stress_pore_pressure import debug_stress_n_pore_pressure
@@ -14,7 +14,7 @@ from .debug.debug_stress_pore_pressure import debug_stress_n_pore_pressure
 # ==================================================
 def render_stress_pp():
     st.subheader("In-situ Stress & Pore Pressure")
-    df = get_df()
+    df = get_masked_df()
     if df is None or df.empty:
         st.warning("Geomechanics dataset is empty.")
         return
@@ -366,7 +366,7 @@ def render_stress_pp():
         # ==================================================
         # PREVIEW TABLE – Stress & Pore Pressure
         # ==================================================
-        df = get_df()
+        df = get_masked_df()
         depth_plot = df["Depth_m"].values
         st.subheader("Preview – Stress & Pore Pressure & QC")
         n_rows = len(df)

@@ -7,7 +7,7 @@ from modules.reservoir.core.montecarlo import run_monte_carlo
 from modules.reservoir.core.process_log_permeability import process_log_permeability
 from utils.render_cards import render_cards
 from modules.reservoir.core.process_log_porosity import process_log_porosity
-from utils.state_manager import get_df, get_meta, get_grouped_curve_options
+from utils.state_manager import get_masked_df, get_meta, get_grouped_curve_options
 
 from modules.reservoir.core.excel_loader import generate_excel_template, load_scenarios_excel
 
@@ -1208,7 +1208,7 @@ def render_montecarlo_ui():
     use_phi = st.checkbox("Use Porosity from Log / Petrophysics", key="use_phi_checkbox")
 
     if use_phi:
-        df_log = get_df()
+        df_log = get_masked_df()
         if df_log is not None and not df_log.empty:
             options = get_grouped_curve_options()
 
@@ -1269,7 +1269,7 @@ def render_montecarlo_ui():
     use_perm = st.checkbox("Use Permeability from Log / Petrophysics", key="use_perm_checkbox")
 
     if use_perm:
-        df_log = get_df()
+        df_log = get_masked_df()
         if df_log is not None and not df_log.empty:
             options = get_grouped_curve_options()
 

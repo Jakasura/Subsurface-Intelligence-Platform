@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from utils.state_manager import get_df, add_column, set_result, get_result, get_grouped_curve_options_geomech
+from utils.state_manager import get_masked_df, add_column, set_result, get_result, get_grouped_curve_options_geomech
 from sklearn.ensemble import RandomForestRegressor
 
 from .debug.debug_geomech_ml_prediction import debug_geomech_ml_prediction
@@ -23,7 +23,7 @@ except ImportError:
 def render_ml_prediction():
     st.subheader("🧠 ML-Based Property Prediction")
     st.caption("Each input log produces its own ML-derived curve + heatmap")
-    df = get_df()  # ✅ FIX
+    df = get_masked_df()  # ✅ FIX
     if df is None or df.empty:
         st.warning("Geomechanics dataset is empty.")
         return
@@ -35,7 +35,7 @@ def render_ml_prediction():
     # ---------------------------
     # USER INPUT
     # ---------------------------
-    df = get_df()  # 🔥 selalu ambil terbaru
+    df = get_masked_df()  # 🔥 selalu ambil terbaru
     options, valid_columns = get_grouped_curve_options_geomech()
 
     target = st.selectbox(
@@ -121,7 +121,7 @@ def render_ml_prediction():
         st.info("Run ML Prediction first")
         return
 
-    df = get_df()  # 🔥 refresh lagi
+    df = get_masked_df()  # 🔥 refresh lagi
 
     target = ml_res["target"]
     features = ml_res["features"]

@@ -18,6 +18,7 @@ import pandas as pd
 # State Manager
 # ==============================
 from utils.state_manager import (
+    get_masked_df,
     init_state,
     get_df,
     get_raw_df,
@@ -43,6 +44,7 @@ from modules.log_display.main import render_log_display
 from modules.frm.render_frm import render_frm_tab
 from modules.export_v2 import export_data
 from modules.reservoir.main import render_reservoir
+from modules.data_conditioning.render_data_conditioning_tab import render_data_conditioning_tab
 
 
 # ======================================================
@@ -368,6 +370,7 @@ BASE_TABS = [
 WORKFLOW_TABS = [
     "📂 DATA INPUT",
     "ℹ️ WELL INFO",
+    "🧼 DATA CONDITIONING",
     "🧪 PETROPHYSICS",
     "🔬 ROCK PHYSICS",
     "🪨 GEOMECHANICS",
@@ -487,6 +490,32 @@ if st.session_state.journey_started:
                     """
                 )
         
+    # ======================================================
+    # DATA CONDITIONING TAB
+    # ======================================================
+    if "🧼 DATA CONDITIONING" in tab_map:
+        with tab_map["🧼 DATA CONDITIONING"]:
+
+            render_section_title("🧼 Data Conditioning")
+
+            if has_las_data():
+                render_data_conditioning_tab()
+            else:
+                st.markdown("""
+                **Welcome to Data Conditioning!**
+
+                This module allows you to clean, normalize, and prepare well log data before interpretation.
+
+                You can perform:
+                - QC analysis (missing data, curve completeness)
+                - Depth resampling
+                - Denoising (moving average, Gaussian, Savitzky-Golay)
+                - Spike removal (Hampel filter, Z-score clipping)
+                - Normalization (Robust, Standard, MinMax)
+
+                **Tip:** Upload a LAS file first to activate this module.
+                """)
+                st.info("⬅️ Please upload LAS file to activate Data Conditioning.")
 
     # ======================================================
     # LOG DISPLAY TAB
@@ -659,7 +688,7 @@ if st.session_state.journey_started:
 
             render_section_title("Export")
 
-            df = get_df() if has_las_data() else pd.DataFrame()
+            df = get_masked_df() if has_las_data() else pd.DataFrame()
 
             if isinstance(df, pd.DataFrame) and not df.empty:
                 export_data(df)

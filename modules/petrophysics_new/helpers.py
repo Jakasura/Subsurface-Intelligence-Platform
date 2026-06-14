@@ -152,6 +152,17 @@ def _display_plot(df: pd.DataFrame, track_map: dict, title: str):
         st.info("No data available for plotting.")
         return
 
+    # =========================
+    # 🔥 FORCE DEPTH AS INDEX
+    # =========================
+    if "DEPTH" in df.columns:
+        df = df.set_index("DEPTH")
+
+    df = df.sort_index()  # penting untuk log continuity
+
+    # =========================
+    # CLEAN TRACK MAP
+    # =========================
     clean_track_map = {}
     for track, cols in track_map.items():
         valid_cols = [c for c in cols if c in df.columns]
@@ -162,26 +173,32 @@ def _display_plot(df: pd.DataFrame, track_map: dict, title: str):
         st.info("No valid curves available for plotting.")
         return
 
+    # =========================
+    # PLOT
+    # =========================
     fig = create_log_plot(df, clean_track_map, title=title)
 
     # =========================
-    # 🎨 CUSTOM STYLE
+    # 🎨 STYLE
     # =========================
     fig.update_layout(
-        # Background canvas
-        paper_bgcolor="#0e1117",   # luar plot
-        plot_bgcolor="#393E46",    # area dalam plot
-
-        # Title center
+        paper_bgcolor="#0e1117",
+        plot_bgcolor="#393E46",
         title={
             "text": title,
-            "x": 0.5,              # center
+            "x": 0.5,
             "xanchor": "center",
             "yanchor": "top"
         },
-
-        # Font warna putih biar kontras
         font=dict(color="white")
+    )
+
+    # =========================
+    # 🔥 FORCE DEPTH AXIS (IMPORTANT)
+    # =========================
+    fig.update_yaxes(
+        autorange="reversed",   # log standard (top shallow → bottom deep)
+        title="Depth"
     )
 
     st.plotly_chart(fig, use_container_width=True)

@@ -2,6 +2,11 @@ import streamlit as st
 import numpy as np
 from utils.render_cards import render_cards
 
+METHOD_LABEL = {
+    "Quick Compute": "Quick",
+    "Guided STFT": "STFT"
+}
+
 def spectral_display():
     # =============================
     # style
@@ -32,10 +37,22 @@ def spectral_display():
     # =============================
     # DATA LOADING (SMART SWITCH)
     # =============================
+    method = None
+
     if mode == "Quick Compute":
         result = st.session_state.get("spectral_result")
+        cfg = st.session_state.get("spectral_config")
+
+        method = result.get("method")
+
+        if method is None:
+            if cfg is not None:
+                method = cfg.method
+            else:
+                method = "Unknown"
     else:
         result = st.session_state.get("stft_result")
+        method = getattr(result, "method", "STFT")
 
     if result is None:
         st.info(f"Run {mode} first")
@@ -84,12 +101,46 @@ def spectral_display():
 
     cube_metrics = {
         "Mode": mode,
-        "Dimensions": str(shape),
         "Freq slices": len(freqs),
-        "Freq range": f"{freqs.min():.1f} - {freqs.max():.1f} Hz"
+        "Freq range": f"{freqs.min():.1f} - {freqs.max():.1f} Hz",
+        "Dimensions": str(shape)
     }
 
     render_cards(cube_metrics, cols_per_row=3)
+
+    if mode == "Quick Compute":
+
+        st.markdown("### Spectral Parameters (Quick Compute)")
+
+        cfg = st.session_state.get("spectral_config", None)
+
+        if cfg:
+
+            quick_metrics = {
+                "Method": cfg.method,
+                "Freq min": cfg.freq_min,
+                "Freq max": cfg.freq_max
+            }
+
+            # dynamic per method
+            if cfg.method == "CWT":
+                quick_metrics["Wavelet"] = cfg.wavelet
+                quick_metrics["Scales"] = cfg.scales
+
+            elif cfg.method == "S-Transform":
+                quick_metrics["k factor"] = cfg.stran_k
+                quick_metrics["Decay"] = cfg.stran_decay
+                quick_metrics["Blend"] = cfg.stran_freq_blend
+
+            elif cfg.method == "Matching Pursuit":
+                quick_metrics["Iterations"] = cfg.mp_iterations
+                quick_metrics["Bands"] = cfg.mp_freq_bands
+
+            elif cfg.method == "OMP":
+                quick_metrics["Iterations"] = cfg.omp_iterations
+                quick_metrics["Atoms"] = cfg.omp_time_atoms
+
+            render_cards(quick_metrics, cols_per_row=3)
 
     # =============================
     # 🔹 GEOMETRY

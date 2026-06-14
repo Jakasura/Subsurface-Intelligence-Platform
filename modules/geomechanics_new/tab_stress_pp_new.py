@@ -5,7 +5,7 @@ import plotly.graph_objects as go
 
 from .geomech_core import depth_to_meter, hydrostatic_pressure, rhob_to_kgm3
 from utils.state_manager import (
-    get_df,
+    get_masked_df,
     add_column,
     set_result,
     get_grouped_curve_options_geomech
@@ -28,7 +28,7 @@ def render_stress_pp():
     # =========================
     # LOAD DATA
     # =========================
-    df = get_df()
+    df = get_masked_df()
     if df is None or df.empty:
         st.warning("Geomechanics dataset is empty.")
         return

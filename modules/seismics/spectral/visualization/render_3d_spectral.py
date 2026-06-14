@@ -2,7 +2,7 @@ import numpy as np
 import streamlit as st
 from ..visualization.viewer import interactive_3d_spectral
 
-def render_3d_spectral(result, interactive_3d_spectral):
+def render_3d_spectral(result):
 
     freqs_np = np.asarray(result["freqs"])
 

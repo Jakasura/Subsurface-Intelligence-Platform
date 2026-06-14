@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from utils.state_manager import get_df
+from utils.state_manager import get_masked_df
 from .geomech_core import horizontal_stress
 
 # ==================================================
@@ -11,7 +11,7 @@ from .geomech_core import horizontal_stress
 # ==================================================
 def render_stress_polygon_tab():
     st.subheader("Stress Polygon & Faulting Regime (Zoback)")
-    df = get_df()  # ✅ FIX
+    df = get_masked_df()  # ✅ FIX
     if df is None or df.empty:
         st.warning("Geomechanics dataset is empty.")
         return

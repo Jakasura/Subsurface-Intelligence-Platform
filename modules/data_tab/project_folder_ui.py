@@ -279,36 +279,6 @@ def render_project_folder_selector():
             except Exception as e:
                 st.error(str(e))
 
-    # =========================
-    # MODE 4 - DEMO DATA (GITHUB / LOCAL)
-    # =========================
-    # elif mode.startswith("📂"):
-    #     st.info("Loading demo dataset from GitHub...")
-
-    #     repo_zip = "https://raw.githubusercontent.com/Jakasura/Demo-Data---Subsurface-Intelligence-Platform/f37d62581d800696493478b00fdc9ea19b80e3e9/Demo%20Files.zip"
-    #     tmpdir = tempfile.mkdtemp()
-    #     zip_path = Path(tmpdir) / "demo.zip"
-    #     with st.spinner("Downloading demo dataset..."):
-    #         r = requests.get(repo_zip)
-    #         with open(zip_path, "wb") as f:
-    #             f.write(r.content)
-    #         with zipfile.ZipFile(zip_path, "r") as z:
-    #             z.extractall(tmpdir)
-
-    #     # folder name biasanya repo-main
-    #     extracted_folder = list(Path(tmpdir).glob("*"))[0]
-    #     base_path = extracted_folder
-    #     try:
-    #         scan_result = scan_project_folder(base_path)
-    #         st.session_state["project_files"] = scan_result
-    #         df = build_file_table(scan_result)
-    #         st.success(f"Demo dataset loaded: {len(df)} files")
-    #         st.dataframe(df, use_container_width=True)
-    #         with st.expander("📂 Demo source"):
-    #             st.write(repo_zip)
-
-    #     except Exception as e:
-    #         st.error(str(e))
 
     # =========================
     # MODE 4 - DEMO DATA (GITHUB)

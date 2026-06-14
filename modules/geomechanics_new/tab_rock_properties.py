@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from utils.state_manager import get_df, add_column, set_result, get_grouped_curve_options_geomech
+from utils.state_manager import get_masked_df, add_column, set_result, get_grouped_curve_options_geomech
 from .geomech_core import calculate_dynamic_elastic, dynamic_to_static_young, rhob_to_kgm3
 from .geomech_core import ucs_horsrud, ucs_mcnally, ucs_bradford
 
@@ -16,7 +16,7 @@ def render_rock_properties():
     st.subheader("Elastic & Rock Strength Properties")
     st.caption("⚠️ Empirical correlations – quick-look geomechanics (QC guarded)")
 
-    df = get_df()  # ✅ FIX
+    df = get_masked_df()  # ✅ FIX
     if df is None or df.empty:
         st.warning("Geomechanics dataset is empty.")
         return
@@ -44,6 +44,7 @@ def render_rock_properties():
 
     df["Depth_m"] = depth_m
     df = df.sort_values("Depth_m").reset_index(drop=True)
+    add_column("Depth_m", depth_m, source="geomechanics", overwrite=True)
    
     # ------------------------------------------------
     # LOG SELECTION
@@ -252,7 +253,6 @@ def render_rock_properties():
         # PREVIEW TABLE
         # ==================================================
         st.subheader("Preview – Rock Properties & QC")
-        df = get_df()
         depth_plot = df["Depth_m"].values
 
         preview = pd.DataFrame({
@@ -336,7 +336,8 @@ def render_rock_properties():
             young_qc=young_qc,
             ucs_qc=ucs_qc
         )
-
+        st.session_state["rp_young"] = young.copy()
+        st.session_state["rp_ucs"] = ucs.copy()
         # ==================================================
         # LOG PLOTS UCS, Young, Lithology & Crossplot
         # ==================================================
@@ -566,42 +567,36 @@ def render_rock_properties():
                     else:
                         st.info("Vp or Rhob not available – cannot plot geophysical crossplot.")
 
-
             else:
                 st.info("Run Rock Properties first to generate Young and UCS logs.")
-
-
 
         # ==================================================
         # HISTOGRAMS
         # ==================================================
-        st.subheader("Property Distributions")
+        young_plot = st.session_state.get("rp_young", None)
+        ucs_plot = st.session_state.get("rp_ucs", None)
 
-        col1, col2 = st.columns(2)
+        if young_plot is None or ucs_plot is None:
+            st.info("Run Rock Properties first")
+        else:
+            young_clean = np.array(young_plot, dtype=float)
+            ucs_clean = np.array(ucs_plot, dtype=float)
+            young_clean = young_clean[~np.isnan(young_clean)]
+            ucs_clean = ucs_clean[~np.isnan(ucs_clean)]
 
-        with col1:
-            st.plotly_chart(
-                go.Figure(go.Histogram(x=young, nbinsx=40))
-                .update_layout(title="Young Modulus (GPa)"),
-                use_container_width=True
-            )
+            if len(young_clean) == 0 or len(ucs_clean) == 0:
+                st.warning("Histogram empty after QC filtering (all values are NaN)")
+            else:
+                st.subheader("Property Distributions")
 
-        with col2:
-            st.plotly_chart(
-                go.Figure(go.Histogram(x=ucs, nbinsx=40))
-                .update_layout(title="UCS (MPa)"),
-                use_container_width=True
-            )
+                col1, col2 = st.columns(2)
 
+                with col1:
+                    fig = go.Figure(go.Histogram(x=young_clean, nbinsx=40))
+                    fig.update_layout(title="Young Modulus (GPa)")
+                    st.plotly_chart(fig, use_container_width=True)
 
-
-        
-
-# =========================
-# INIT DEFAULT COLUMNS
-# =========================
-# for col in ["Sv_MPa", "PorePressure_MPa", "Depth_m"]:
-    # if col not in df.columns:
-        # df[col] = np.nan
-        
-        
+                with col2:
+                    fig = go.Figure(go.Histogram(x=ucs_clean, nbinsx=40))
+                    fig.update_layout(title="UCS (MPa)")
+                    st.plotly_chart(fig, use_container_width=True)

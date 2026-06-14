@@ -6,7 +6,7 @@ import plotly.graph_objects as go
 from st_aggrid import AgGrid, GridOptionsBuilder
 import plotly.express as px
 from utils.state_manager import (
-    get_df,
+    get_masked_df,
     add_column,
     get_grouped_curve_options,
     build_col_name,
@@ -47,7 +47,7 @@ def get_default_curve(options, keywords_priority):
 def render_reservoir_eval_tab():
     st.subheader("Reservoir Evaluation")
 
-    df = get_df()
+    df = get_masked_df()
     depth_col = get_meta("depth_column", "DEPT")
 
     if df.empty:
@@ -157,7 +157,7 @@ def render_reservoir_eval_tab():
         bvw_cutoff = st.slider("BVW cutoff", 0.0, 0.2, 0.07, help="BVW cutoff threshold untuk net pay")
 
         if st.button("Apply Cutoff"):
-            df = get_df()
+            df = get_masked_df()
             bvw_col = st.session_state.get("bvw_col")
             if bvw_col is None or bvw_col not in df.columns:
                 st.warning("BVW belum dihitung. Hitung dulu di Calculation.")
@@ -195,7 +195,7 @@ def render_reservoir_eval_tab():
     # STATISTICS & UNCERTAINTY (Sentence Case Table)
     # =========================
     with subtabs[1]:
-        df = get_df()
+        df = get_masked_df()
         if "NET_PAY_FLAG" not in df.columns:
             st.info("Run Calculation first (BVW + Cutoff)")
             return
@@ -528,7 +528,7 @@ def render_reservoir_eval_tab():
     # SENSITIVITY ANALYSIS
     # =========================
     with subtabs[3]:
-        df = get_df()
+        df = get_masked_df()
         bvw_col = st.session_state.get("bvw_col", None)
 
         if bvw_col is None or "NET_PAY_FLAG" not in df.columns:

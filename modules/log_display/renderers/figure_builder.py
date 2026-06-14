@@ -28,6 +28,7 @@ from modules.log_display.renderers.header_renderer import render_global_header
 from modules.log_display.utils.compute_lithology_volumes import compute_lithology_volumes
 from modules.log_display.renderers.render_nmr_track import render_nmr_track
 from modules.log_display.renderers.render_image_track import render_image_track
+from utils.state_manager import get_df, get_masked_df
 
 def configure_depth_axis(fig, total_tracks, depth_min, depth_max, reverse, theme_cfg, data_row=3):
     for col in range(1, total_tracks + 1):
@@ -253,6 +254,8 @@ def build_log_figure(config, df, force_full_depth=False):
                 else:
                     # Mode calculated
                     df_lith_input = df_plot.copy()
+                    # df_raw = get_masked_df(source="master")
+                    # df_lith_input = get_df(source="master", copy=True)
 
                     if track.depth_col == "__DEPTH_INDEX__":
                         depth_col_used = "__DEPTH_INDEX__"

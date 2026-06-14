@@ -5,7 +5,7 @@ from modules.crossplot.crossplot_engine import create_crossplot, create_3d_cross
 import streamlit as st
 import pandas as pd
 
-from utils.state_manager import get_grouped_curve_options_crossplot, has_las_data, get_df
+from utils.state_manager import get_grouped_curve_options_crossplot, has_las_data, get_masked_df
 
 # ==============================
 # Custom Utilities
@@ -61,7 +61,7 @@ def _state(key, default=None):
 # ==============================
 def render_crossplot_tab():
 
-    df = get_df() if has_las_data() else pd.DataFrame()
+    df = get_masked_df () if has_las_data() else pd.DataFrame()
 
     if df is None or df.empty:
         st.markdown("""
@@ -144,6 +144,22 @@ def render_crossplot_tab():
             )
                 
             color_by = st.selectbox("Color By", ["None"] + options, key="color_by")
+            colormap_2d = "Viridis"
+            if color_by != "None":
+                colormap_2d = st.selectbox(
+                    "Colormap",
+                    [
+                        "Viridis",
+                        "Plasma",
+                        "Cividis",
+                        "Turbo",
+                        "Jet",
+                        "Rainbow",
+                        "Inferno",
+                        "Magma"
+                    ],
+                    key="crossplot_colormap"
+                )
 
             # ================= GRID SETTINGS =================
             with st.expander("🧮 Grid Settings"):
@@ -302,6 +318,8 @@ def render_crossplot_tab():
                         m=m,
                         n=n,
                         sw_lines=sw_lines,
+                        color_by=None if color_by == "None" else color_by,
+                        colormap=colormap_2d,
                         x_range=x_range,
                         y_range=y_range,
                         title=f"Pickett: {y_axis} vs {x_axis}",
@@ -320,7 +338,8 @@ def render_crossplot_tab():
                         config=st.session_state.get("config"),
                         ai_col="AI",
                         vpvs_col="VPVS",
-                        color_by=color_by,
+                        color_by=None if color_by == "None" else color_by,
+                        colormap=colormap_2d,
                         x_range=x_range,
                         y_range=y_range,
                         show_grid=show_grid
@@ -339,7 +358,8 @@ def render_crossplot_tab():
                         config=st.session_state.get("config"),
                         mu_rho_col="MU_RHO",
                         lambda_rho_col="LAMBDA_RHO",
-                        color_by=color_by,
+                        color_by=None if color_by == "None" else color_by,
+                        colormap=colormap_2d,
                         x_range=x_range,
                         y_range=y_range,
                         show_grid=show_grid
@@ -371,10 +391,11 @@ def render_crossplot_tab():
                     # CREATE CROSSPLOT
                     # =========================================
                     fig = create_crossplot(
-                        df=df_plot,   # IMPORTANT !!!
+                        df=df_plot,
                         x=x_axis,
                         y=y_axis,
                         color=None if color_by == "None" else color_by,
+                        colormap=colormap_2d,
                         config=st.session_state.get("config"),
                         x_scale=x_scale,
                         y_scale=y_scale,

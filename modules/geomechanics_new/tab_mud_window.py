@@ -3,7 +3,7 @@ import numpy as np
 import plotly.graph_objects as go
 import pandas as pd
 
-from utils.state_manager import get_df, add_column, set_result
+from utils.state_manager import get_masked_df, add_column, set_result
 from .geomech_core import breakout_pressure, tensile_pressure, pressure_to_mudweight_ppg, fracture_mw_ppg, horizontal_stress
 from modules.log_display.ui.depth_window_ui import render_depth_window_ui
 from .debug.debug_mud_window import debug_mud_window
@@ -13,7 +13,7 @@ from .debug.debug_mud_window import debug_mud_window
 def render_mud_window():
     st.subheader("Mud Window & Wellbore Stability")
     st.caption("⚠️ Indicative only – not for drilling design")
-    df = get_df()  # ✅ FIX
+    df = get_masked_df()  # ✅ FIX
     if df is None or df.empty:
         st.warning("Geomechanics dataset is empty.")
         return

@@ -15,8 +15,7 @@ from modules.petrophysics_new.reservoir_eval.render_reservoir_eval_tab import re
 from utils.state_manager import (
     init_state,
     has_las_data,
-    debug_panel,
-    get_df,
+    debug_panel
 )
 
 def render_petrophysics():
@@ -25,11 +24,6 @@ def render_petrophysics():
     if not has_las_data():
         st.info("⬅️ Upload LAS first")
         return
-
-    # ===============================
-    # GLOBAL DF (OPTIONAL DEBUG)
-    # ===============================
-    df = get_df(copy=False)
 
     # ===============================
     # MAIN TABS

@@ -69,7 +69,7 @@ from .ml_unit_handler import (
 )
 
 from utils.state_manager import (
-    get_df,
+    get_masked_df,
     add_column,
     set_result,
     get_grouped_curve_options,
@@ -668,7 +668,7 @@ def safe_predict_classification(model, X, min_feature_fraction=0.7, return_proba
 
 def render_ml_tab():
     st.subheader("Petrophysics Machine Learning Suite")
-    df = get_df()
+    df = get_masked_df()
     if df is None or df.empty or df.shape[1] == 0:
         st.warning("Dataset Empty / Not Available.")
         st.stop()

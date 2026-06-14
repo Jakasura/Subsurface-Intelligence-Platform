@@ -236,7 +236,8 @@ def render_spectral_tab():
                                 "freqs": result.freqs,
                                 "inlines": result.inline,
                                 "crosslines": result.crossline,
-                                "time": result.time
+                                "time": result.time,
+                                "method": config.method
                             }
 
                             st.session_state["spectral_last_run"] = time.strftime("%H:%M:%S")
@@ -395,7 +396,7 @@ def render_spectral_tab():
             if result is None:
                 st.info("Please run spectral analysis first.")
             else:
-                render_3d_spectral(result, interactive_3d_spectral)
+                render_3d_spectral(result)
 
         else:
 

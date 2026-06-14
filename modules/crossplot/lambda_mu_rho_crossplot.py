@@ -1,3 +1,4 @@
+from modules.crossplot.crossplot_helpers import prepare_crossplot_df
 import numpy as np
 import plotly.graph_objects as go
 
@@ -53,10 +54,12 @@ def lambda_mu_rho_crossplot(
 
     df_plot = df.copy()
 
-    if "DEPTH" in df_plot.columns:
-        df_plot = df_plot[[mu_rho_col, lambda_rho_col, "DEPTH"]].dropna()
-    else:
-        df_plot = df_plot[[mu_rho_col, lambda_rho_col]].dropna()
+    df_plot = prepare_crossplot_df(
+        df,
+        mu_rho_col,
+        lambda_rho_col,
+        color_by
+    )
 
     df_plot["__X__"] = df_plot[mu_rho_col]
     df_plot["__Y__"] = df_plot[lambda_rho_col]
@@ -66,8 +69,9 @@ def lambda_mu_rho_crossplot(
     # color logic
     if color_by and color_by in df.columns:
         marker_dict = dict(
-            color=df[color_by],
+            color=df_plot[color_by],
             colorscale=colormap,
+            showscale=True,
             size=6,
             opacity=0.75,
             colorbar=dict(title=color_by)

@@ -63,6 +63,11 @@ def detect_depth_column(df):
 
     return None
 
+def inherit_unit(new_col: str, source_col: str, suffix: str = ""):
+    unit = get_unit(source_col)
+    if unit:
+        set_unit(new_col, unit)
+
 # =========================================================
 # INTERNAL HELPERS
 # =========================================================
@@ -75,7 +80,12 @@ def _empty_state() -> dict:
         "data": {
             "raw": pd.DataFrame(),          # original LAS dataframe
             "master": pd.DataFrame(),       # compiled dataframe for all LAS modules
+            "clean": pd.DataFrame(),
             "views": {},                    # optional module-specific dataframe views
+        },
+        "data_masks": {
+            "depth": [],   # list of interval masks
+            "curve": []    # optional future use
         },
         "meta": {
             "las_file_uploaded": False,
@@ -97,6 +107,7 @@ def _empty_state() -> dict:
             "active_tab": None,
             "active_subtab": {},
             "widget_values": {},
+            "masking_enabled": True,
         },
         "registry": {
             "columns_added": [],
@@ -104,6 +115,7 @@ def _empty_state() -> dict:
             "column_metadata": {},
             "column_groups": {              # for easier traceability
                 "uploaded": [],
+                "conditioning": [],
                 "petrophysics": [],
                 "rock_physics": [],
                 "geomechanics": [],
@@ -114,14 +126,211 @@ def _empty_state() -> dict:
     }
 
 
+def set_clean_df(df: pd.DataFrame):
+    init_state()
+    state = _get_state()
+    state["data"]["clean"] = df.copy()
+
+def get_clean_df(copy: bool = True):
+    init_state()
+    df = _get_state()["data"].get("clean", pd.DataFrame())
+    return df.copy() if copy else df
+
 def _ensure_state():
     if APP_STATE_KEY not in st.session_state:
         st.session_state[APP_STATE_KEY] = _empty_state()
+    else:
+        state = st.session_state[APP_STATE_KEY]
+
+        # 🔥 PATCH missing keys (backward compatibility)
+        if "data_masks" not in state:
+            state["data_masks"] = {"depth": [], "curve": []}
 
 
 def _get_state() -> dict:
     _ensure_state()
     return st.session_state[APP_STATE_KEY]
+
+def get_state():
+    return _get_state()
+
+# =========================================================
+# DEPTH MASK MANAGEMENT
+# =========================================================
+# internal helper (tidak mengganggu API lama)
+def _normalize_curves(curves):
+    """
+    Backward-safe normalization:
+    - None → ALL curves
+    - list → dict
+    - dict → unchanged
+    """
+    if curves is None:
+        return None  # ALL curves
+
+    if isinstance(curves, list):
+        return {c: True for c in curves}
+
+    if isinstance(curves, dict):
+        return curves
+
+    return None
+
+def build_mask_label(curves, start=None, end=None):
+    """
+    UI label dengan depth info + curve context
+    """
+
+    # curve info
+    if not curves:
+        curve_part = "ALL CURVES"
+    elif isinstance(curves, dict):
+        active = [c for c, v in curves.items() if v]
+        curve_part = " + ".join(active[:2]) + ("..." if len(active) > 2 else "")
+    elif isinstance(curves, list):
+        curve_part = " + ".join(curves[:2])
+    else:
+        curve_part = "ALL CURVES"
+
+    # depth info
+    if start is not None and end is not None:
+        depth_part = f"{start:.1f}–{end:.1f}"
+    else:
+        depth_part = "NO DEPTH"
+
+    return f"[{depth_part}] {curve_part}"
+
+
+def add_depth_mask(start, end, curves=None, source="data_table"):
+    init_state()
+    state = _get_state()
+
+    curve_map = _normalize_curves(curves)
+
+    mask_id = f"mask_{len(state['data_masks']['depth']) + 1}"
+
+    label = build_mask_label(curve_map, start, end)
+
+    state["data_masks"]["depth"].append({
+        "id": mask_id,
+        "label": label,
+
+        # metadata (IMPORTANT)
+        "start": float(start),
+        "end": float(end),
+
+        "curves": curve_map,
+        "source": source,
+
+        # NEW: UI detail
+        "meta": {
+            "start": start,
+            "end": end,
+            "curve_count": len(curve_map) if curve_map else 0
+        }
+    })
+
+    _log_history("ADD_MASK", {"id": mask_id, "label": label})
+    return mask_id
+
+def remove_mask(mask_id: str):
+    init_state()
+    state = _get_state()
+
+    state["data_masks"]["depth"] = [
+        m for m in state["data_masks"]["depth"]
+        if m.get("id") != mask_id
+    ]
+
+    _log_history("REMOVE_MASK", {"id": mask_id})
+
+def clear_masks():
+    init_state()
+    state = _get_state()
+
+    state["data_masks"] = {
+        "depth": [],
+        "curve": []
+    }
+
+    _log_history("CLEAR_MASKS", {})
+
+def apply_masks(df: pd.DataFrame) -> pd.DataFrame:
+    init_state()
+    state = _get_state()
+
+    if df is None or df.empty:
+        return df
+
+    df_out = df.copy()
+
+    depth_col = state["meta"].get("depth_column", "DEPTH")
+    if depth_col not in df_out.columns:
+        return df_out
+
+    masks = state.get("data_masks", {}).get("depth", [])
+    if not masks:
+        return df_out
+
+    cols = df_out.columns
+
+    for m in masks:
+        start = m.get("start")
+        end = m.get("end")
+
+        if start is None or end is None:
+            continue
+
+        depth_mask = df_out[depth_col].between(start, end)
+
+        curves = _normalize_curves(m.get("curves"))
+
+        # =====================================================
+        # ALL CURVES MODE (SAFE)
+        # =====================================================
+        if curves is None:
+            df_out.loc[depth_mask, cols] = pd.NA
+            continue
+
+        # =====================================================
+        # SAFE DICT MODE
+        # =====================================================
+        if not isinstance(curves, dict):
+            df_out.loc[depth_mask, cols] = pd.NA
+            continue
+
+        active_cols = [
+            c for c, active in curves.items()
+            if active and c in cols
+        ]
+
+        if not active_cols:
+            continue
+
+        df_out.loc[depth_mask, active_cols] = pd.NA
+
+    return df_out
+
+def get_masked_df(source="master", copy=True):
+    """
+    Global masked dataframe getter
+    → dipakai semua tab
+    """
+    init_state()
+    state = _get_state()
+
+    df = get_df(source=source, copy=False)
+
+    if df is None or df.empty:
+        return pd.DataFrame()
+
+    if not state["ui"].get("masking_enabled", True):
+        return df.copy() if copy else df
+
+    # apply masks globally
+    df = apply_masks(df.copy())
+
+    return df.copy() if copy else df
 
 # =========================================================
 # UNITS MANAGEMENT
@@ -215,6 +424,7 @@ def get_grouped_curve_options(exclude_depth=True):
     options = []
     mapping = [
         ("📂 LAS FILE", "uploaded"),
+        ("🧼 DATA CONDITIONING", "conditioning"),
         ("🧪 PETROPHYSICS", "petrophysics"),
         ("🪨 ROCK PHYSICS / FRM", "rock_physics"),
         ("🧱 GEOMECHANICS", "geomechanics"),
@@ -247,6 +457,7 @@ def get_grouped_curve_options_geomech(exclude_depth=True):
 
     mapping = [
         ("📂 LAS FILE", "uploaded"),
+        ("🧼 DATA CONDITIONING", "conditioning"),
         ("🧪 PETROPHYSICS", "petrophysics"),
         ("🪨 ROCK PHYSICS / FRM", "rock_physics"),
         ("🧱 GEOMECHANICS", "geomechanics"),
@@ -279,6 +490,7 @@ def get_grouped_curve_options_crossplot(exclude_depth=True):
 
     mapping = [
         ("📂 LAS FILE", "uploaded"),
+        ("🧼 DATA CONDITIONING", "conditioning"),
         ("🧪 PETROPHYSICS", "petrophysics"),
         ("🪨 ROCK PHYSICS / FRM", "rock_physics"),
         ("🧱 GEOMECHANICS", "geomechanics"),
@@ -343,15 +555,37 @@ def require_las() -> bool:
 # =========================================================
 # DATAFRAME ACCESS
 # =========================================================
-def get_df(copy: bool = True) -> pd.DataFrame:
+# def get_df(copy: bool = True) -> pd.DataFrame:
+#     init_state()
+#     df = _get_state()["data"]["master"]
+
+#     if df is None:
+#         return pd.DataFrame()
+
+#     # 🔥 HARD CLEAN GLOBAL
+#     df = df.loc[:, ~df.columns.duplicated()].copy()
+
+#     return df.copy() if copy else df
+
+def get_df(source="active", copy=True, apply_mask=True):
     init_state()
-    df = _get_state()["data"]["master"]
+    state = _get_state()
+
+    if source == "raw":
+        df = state["data"]["raw"]
+    elif source == "clean":
+        df = state["data"].get("clean", pd.DataFrame())
+    else:
+        df = state["data"]["master"]
 
     if df is None:
         return pd.DataFrame()
 
-    # 🔥 HARD CLEAN GLOBAL
     df = df.loc[:, ~df.columns.duplicated()].copy()
+
+    # 🔥 APPLY GLOBAL MASK HERE
+    if apply_mask:
+        df = apply_masks(df)
 
     return df.copy() if copy else df
 
@@ -605,6 +839,8 @@ def _assign_columns_to_group(columns: List[str], source: str):
         group = "geomechanics"
     elif source == "las_upload":
         group = "uploaded"
+    elif source == "data_conditioning":
+        group = "conditioning"
     else:
         group = "other"
 
@@ -689,23 +925,30 @@ def add_column(
 
     return final_col
 
-def delete_column(col_name: str):
+def delete_columns(col_names: list[str]):
     init_state()
     state = _get_state()
     df_master = state["data"]["master"]
 
-    if col_name in df_master.columns:
-        state["data"]["master"] = df_master.drop(columns=[col_name])
+    if df_master.empty:
+        return
 
-        state["registry"]["column_sources"].pop(col_name, None)
-        if col_name in state["registry"]["columns_added"]:
-            state["registry"]["columns_added"].remove(col_name)
+    for col_name in col_names:
+        if col_name in df_master.columns:
+            df_master = df_master.drop(columns=[col_name])
 
-        for _, cols in state["registry"]["column_groups"].items():
-            if col_name in cols:
-                cols.remove(col_name)
+            state["registry"]["column_sources"].pop(col_name, None)
 
-        _log_history("DELETE_COLUMN", {"column": col_name})
+            if col_name in state["registry"]["columns_added"]:
+                state["registry"]["columns_added"].remove(col_name)
+
+            for _, cols in state["registry"]["column_groups"].items():
+                if col_name in cols:
+                    cols.remove(col_name)
+
+    state["data"]["master"] = df_master
+
+    _log_history("DELETE_COLUMNS", {"columns": col_names})
 
 
 # =========================================================

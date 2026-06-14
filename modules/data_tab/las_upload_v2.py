@@ -165,3 +165,15 @@ def render_las_upload():
         except Exception as e:
 
             st.error(f"❌ Error reading LAS file: {str(e)}")
+
+# ======================================================
+# GLOBAL DATA FROM STATE MANAGER
+# ======================================================
+las_ready = has_las_data()
+df_master = get_df() if las_ready else pd.DataFrame()
+df_log = get_log_df() if las_ready else pd.DataFrame()
+df_raw = get_raw_df() if las_ready else pd.DataFrame()
+las_obj = get_meta("las")
+well_info_data = get_meta("well_info", {})
+curves_df = get_meta("curves_df", pd.DataFrame())
+uploaded_file_name = get_meta("file_name", None)

@@ -4,7 +4,7 @@ import numpy as np
 import plotly.graph_objects as go
 import plotly.express as px
 from plotly.subplots import make_subplots
-from utils.state_manager import get_df, get_result, set_result, get_grouped_curve_options
+from utils.state_manager import get_masked_df, get_result, set_result, get_grouped_curve_options
 from utils.curve_validator import safe_curves
 
 from modules.log_display.ui.depth_window_ui import render_depth_window_ui
@@ -225,9 +225,9 @@ ROCK_PHYSICS_ATTRS = [
 ]
 
 def render_frm_result_preview(ui_values):
-    from utils.state_manager import get_df, get_result
+    from utils.state_manager import get_masked_df, get_result
 
-    latest_df = get_df()
+    latest_df = get_masked_df()
 
     if latest_df is None or latest_df.empty:
         st.info("No data available.")
@@ -361,7 +361,7 @@ def render_frm_summary(active_df):
 def render_frm_display(df):
     st.markdown("### Log Display")
 
-    latest_df = get_df()
+    latest_df = get_masked_df()
     if latest_df.empty:
         st.info("No data available for log display.")
         return
@@ -744,7 +744,7 @@ def make_unique_columns(df):
 # ==============================
 def render_frm_crossplot(df):
     st.markdown("### Crossplot")
-    latest_df = get_df()
+    latest_df = get_masked_df()
     if latest_df.empty:
         st.info("No data available for crossplot.")
         return

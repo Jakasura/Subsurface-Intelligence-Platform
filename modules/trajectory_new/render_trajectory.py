@@ -1,5 +1,7 @@
 import streamlit as st
 import pandas as pd
+
+from .trajectory_path_designer import render_trajectory_path_designer
 from .trajectory_v2 import render_trajectory_tab
 from .survey_calc_tab import render_survey_calc_tab
 from .qaqc_tab import render_qaqc_tab
@@ -64,6 +66,7 @@ def render_trajectory_intelligence(df_trajectory):
     # ======================================================
     tabs = st.tabs([
         "Trajectory",
+        "Trajectory Designer",
         "Survey Calc",
         "QAQC",
         "Anti-Collision",
@@ -95,9 +98,39 @@ def render_trajectory_intelligence(df_trajectory):
             render_trajectory_tab(df_trajectory)
 
     # ======================================================
-    # TAB 2 — SURVEY CALC
+    # TAB 2 — TRAJECTORY DESIGNER
     # ======================================================
     with tabs[1]:
+
+        if not _trajectory_has_data(df_trajectory):
+            st.info(
+                "📂 Please upload trajectory data first to access Trajectory Designer"
+            )
+
+            st.markdown("""
+            ### Available after uploading trajectory data:
+
+            • Interactive well path design workflow  
+            • Vertical / Build / Hold / Drop section creation  
+            • Real-time trajectory path generation  
+            • Custom KOP, DLS, Inclination and Azimuth setup  
+            • Live survey table generation  
+            • Interactive well planning support  
+            • Future anti-collision design integration  
+            • Export designed survey to trajectory workflow  
+
+            ---
+            """)
+
+        else:
+            render_trajectory_path_designer(
+                df_trajectory
+            )
+
+    # ======================================================
+    # TAB 3 — SURVEY CALC
+    # ======================================================
+    with tabs[2]:
         if not _trajectory_has_data(df_trajectory):
             st.info("📂 Please upload trajectory data first to access Survey Calc")
             st.markdown("""
@@ -117,9 +150,9 @@ def render_trajectory_intelligence(df_trajectory):
             render_survey_calc_tab(df_trajectory)
 
     # ======================================================
-    # TAB 3 — QAQC
+    # TAB 4 — QAQC
     # ======================================================
-    with tabs[2]:
+    with tabs[4]:
         if not _trajectory_has_data(df_trajectory):
             st.info("📂 Please upload trajectory data first to access QAQC")
             st.markdown("""
@@ -138,9 +171,9 @@ def render_trajectory_intelligence(df_trajectory):
             render_qaqc_tab(df_trajectory)
 
     # ======================================================
-    # TAB 4 — ANTI COLLISION
+    # TAB 5 — ANTI COLLISION
     # ======================================================
-    with tabs[3]:
+    with tabs[4]:
         if not _trajectory_has_data(df_trajectory):
             st.info("📂 Please upload trajectory data first to access Anti-Collision")
             st.markdown("""
@@ -159,9 +192,9 @@ def render_trajectory_intelligence(df_trajectory):
             render_anti_collision_tab(df_trajectory)
 
     # ======================================================
-    # TAB 5 — TARGET WINDOW
+    # TAB 6 — TARGET WINDOW
     # ======================================================
-    with tabs[4]:
+    with tabs[5]:
         if not _trajectory_has_data(df_trajectory):
             st.info("📂 Please upload trajectory data first to access Target Window")
             st.markdown("""
@@ -180,9 +213,9 @@ def render_trajectory_intelligence(df_trajectory):
             render_target_window_tab(df_trajectory)
 
     # ======================================================
-    # TAB 6 — COMPLETION
+    # TAB 7 — COMPLETION
     # ======================================================
-    with tabs[5]:
+    with tabs[6]:
         if not _trajectory_has_data(df_trajectory):
             st.info("📂 Please upload trajectory data first to access Completion")
             st.markdown("""
@@ -201,9 +234,9 @@ def render_trajectory_intelligence(df_trajectory):
             render_completion_tab(df_trajectory)
 
     # ======================================================
-    # TAB 7 — PAD MAP
+    # TAB 8 — PAD MAP
     # ======================================================
-    with tabs[6]:
+    with tabs[7]:
         if not _trajectory_has_data(df_trajectory):
             st.info("📂 Please upload trajectory data first to access Pad Map")
             st.markdown("""
@@ -222,9 +255,9 @@ def render_trajectory_intelligence(df_trajectory):
             render_pad_map_tab(df_trajectory)
 
     # ======================================================
-    # TAB 8 — ANALYTICS
+    # TAB 9 — ANALYTICS
     # ======================================================
-    with tabs[7]:
+    with tabs[8]:
         if not _trajectory_has_data(df_trajectory):
             st.info("📂 Please upload trajectory data first to access Analytics")
             st.markdown("""
@@ -243,9 +276,9 @@ def render_trajectory_intelligence(df_trajectory):
             render_analytics_tab(df_trajectory)
 
     # ======================================================
-    # TAB 9 — REPORTS
+    # TAB 10 — REPORTS
     # ======================================================
-    with tabs[8]:
+    with tabs[9]:
         if not _trajectory_has_data(df_trajectory):
             st.info("📂 Please upload trajectory data first to access Reports")
             st.markdown("""

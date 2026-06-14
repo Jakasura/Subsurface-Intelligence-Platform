@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 from scipy.optimize import minimize
+from utils.state_manager import get_masked_df
 
 
 def _clamp(series, low=0.0, high=1.0):
@@ -36,6 +37,7 @@ def compute_lithology_volumes(
     smoothing_window: int = 5,
     classification_mode: str = "enhanced",
 ):
+    # df = get_masked_df()
     out = df.copy()
 
     if depth_col == "__DEPTH_INDEX__":

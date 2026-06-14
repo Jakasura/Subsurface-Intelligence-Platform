@@ -15,8 +15,8 @@ from modules.petrophysics_new.unit_handler import (
 # State Manager
 # ==============================
 from utils.state_manager import (
-    get_df,
     add_column,
+    get_masked_df,
     set_result,
     get_result,
     merge_df,
@@ -32,7 +32,7 @@ def render_vsh_tab():
     # ===============================
     # GET DATA FROM STATE (FIX)
     # ===============================
-    df = get_df()
+    df = get_masked_df()
     depth_col = get_meta("depth_column", "DEPT")
     options = get_grouped_curve_options()
 
@@ -338,7 +338,7 @@ def render_vsh_tab():
 
             if st.session_state.get("vsh_calculated", False):
 
-                df = get_df()
+                df = get_masked_df()
 
                 debug_vsh_tab(
                     df=df,
@@ -353,7 +353,7 @@ def render_vsh_tab():
     # ===============================
     # RELOAD DF (SETELAH CALC)
     # ===============================
-    df = get_df()
+    df = get_masked_df()
 
     # ===============================
     # PLOT

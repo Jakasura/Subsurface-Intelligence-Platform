@@ -2,7 +2,7 @@ import streamlit as st
 import numpy as np
 import pandas as pd
 
-from utils.state_manager import get_df, require_las, merge_df
+from utils.state_manager import get_masked_df, require_las, merge_df
 
 
 # IMPORT TABS
@@ -20,7 +20,7 @@ def render_geomechanics_up():
         st.error("No LAS data loaded")
         return
 
-    df = get_df()
+    df = get_masked_df()
 
     if df is None or df.empty:
         st.warning("Dataset kosong")

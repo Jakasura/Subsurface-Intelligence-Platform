@@ -21,7 +21,7 @@ from modules.petrophysics_new.unit_handler import (
 # State Manager
 # ==============================
 from utils.state_manager import (
-    get_df,
+    get_masked_df,
     add_column,
     set_result,
     get_meta,
@@ -35,7 +35,7 @@ def render_porosity_tab():
     # ===============================
     # GET DATA FROM STATE
     # ===============================
-    df = get_df()
+    df = get_masked_df()
     depth_col = get_meta("depth_column", "DEPT")
 
     if df.empty:
@@ -605,7 +605,7 @@ def render_porosity_tab():
     # ===============================
     # RELOAD DF (IMPORTANT)
     # ===============================
-    df = get_df()
+    df = get_masked_df()
 
     # ===============================
     # PLOT

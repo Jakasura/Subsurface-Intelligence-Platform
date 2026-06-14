@@ -2,7 +2,7 @@ import streamlit as st
 import pandas as pd
 from io import BytesIO
 import numpy as np
-from utils.state_manager import get_result, get_df
+from utils.state_manager import get_result, get_masked_df
 
 from modules.reservoir.core.export_images import export_figures_zip
 
@@ -66,7 +66,7 @@ def render_export_ui():
     dcf = st.session_state.get("dcf")
     econ_t = st.session_state.get("econ_t")
 
-    df_log = get_df()
+    df_log = get_masked_df()
 
     # =========================
     # SCENARIO SUMMARY

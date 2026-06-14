@@ -9,7 +9,7 @@ from utils.plot_petrophysics import create_log_plot
 
 from utils.state_manager import (
     init_state,
-    get_df,
+    get_masked_df,
     has_las_data,
     add_column,
     merge_df,
@@ -23,7 +23,7 @@ from utils.state_manager import (
 # HELPERS
 # ===============================
 def _get_working_df() -> pd.DataFrame:
-    df = get_df(copy=True)
+    df = get_masked_df(copy=True)
     if df is None:
         return pd.DataFrame()
     if isinstance(df, pd.DataFrame):

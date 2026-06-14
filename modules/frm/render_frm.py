@@ -21,7 +21,7 @@ from utils.render_cards import render_cards
 # ==============================
 from utils.state_manager import (
     init_state,
-    get_df,
+    get_masked_df,
     get_raw_df,
     merge_df,
     set_result,
@@ -37,7 +37,7 @@ def render_frm_tab(df):
     init_state()
 
     # 🔥 ALWAYS GET FROM STATE MANAGER
-    active_df = get_df()
+    active_df = get_masked_df()
 
     if active_df.empty:
         st.info("No dataframe available.")
@@ -132,7 +132,7 @@ def render_frm_tab(df):
         # =========================
         # DISPLAY (SETELAH UPDATE)
         # =========================
-        latest_df = get_df()
+        latest_df = get_masked_df()
 
         render_frm_qc(
             latest_df,
@@ -200,13 +200,13 @@ def render_frm_tab(df):
     # 📈 Display
     # ======================================
     with tab_display:
-        render_frm_display(get_df())
+        render_frm_display(get_masked_df())
 
     # ======================================
     # 🔵 Crossplot
     # ======================================
     with tab_crossplot:
-        render_frm_crossplot(get_df())
+        render_frm_crossplot(get_masked_df())
 
     # ======================================
     # ⚙️ ADVANCED
@@ -223,7 +223,7 @@ def render_frm_tab(df):
         # 1️⃣ FACIES
         # =====================================
         with subsubtab_facies:
-            out_df = render_facies_fluid_tab(get_df())
+            out_df = render_facies_fluid_tab(get_masked_df())
 
             if out_df is not None:
                 merge_df(out_df, source="frm_facies", overwrite=True)
@@ -232,7 +232,7 @@ def render_frm_tab(df):
         # 2️⃣ AVO
         # =====================================
         with subsubtab_avo:
-            out_df = render_avo_tab(get_df())
+            out_df = render_avo_tab(get_masked_df())
 
             if out_df is not None:
                 merge_df(out_df, source="frm_avo", overwrite=True)
@@ -241,7 +241,7 @@ def render_frm_tab(df):
         # 3️⃣ FORWARD MODELING
         # =====================================
         with subsubtab_forward:
-            out_df = render_forward_modeling_tab(get_df())
+            out_df = render_forward_modeling_tab(get_masked_df())
 
             if out_df is not None:
                 merge_df(out_df, source="frm_forward", overwrite=True)
@@ -252,7 +252,7 @@ def render_frm_tab(df):
         with subsubtab_batch:
             last_inputs = get_result("frm", "last_inputs", {})
 
-            well_dfs = {"Well_1": get_df().copy()}
+            well_dfs = {"Well_1": get_masked_df().copy()}
 
             updated_wells = render_multiwell_batch_tab(
                 well_dfs,
@@ -269,7 +269,7 @@ def render_frm_tab(df):
     # 📊 ANALYSIS
     # ======================================
     with tab_analysis:
-        if get_df().empty:
+        if get_masked_df().empty:
             st.info("No dataframe available.")
         else:
             subsubtab_uncertainty, subsubtab_trend, subsubtab_ml = st.tabs([
@@ -282,7 +282,7 @@ def render_frm_tab(df):
             # Uncertainty
             # -----------------------------
             with subsubtab_uncertainty:
-                updated_df = Uncertainty_Estimation(get_df(), prefix="analysis_uncertainty")
+                updated_df = Uncertainty_Estimation(get_masked_df(), prefix="analysis_uncertainty")
 
                 if updated_df is not None:
                     merge_df(updated_df, source="frm_uncertainty", overwrite=True)
@@ -291,7 +291,7 @@ def render_frm_tab(df):
             # Trend
             # -----------------------------
             with subsubtab_trend:
-                updated_df = Trend_Regional_Correlation(get_df(), prefix="analysis_trend")
+                updated_df = Trend_Regional_Correlation(get_masked_df(), prefix="analysis_trend")
 
                 if updated_df is not None:
                     merge_df(updated_df, source="frm_trend", overwrite=True)
@@ -300,9 +300,9 @@ def render_frm_tab(df):
             # ML Features
             # -----------------------------
             with subsubtab_ml:
-                ml_df = ML_Features(get_df(), prefix="analysis_ml")
+                ml_df = ML_Features(get_masked_df(), prefix="analysis_ml")
 
                 if ml_df is not None:
                     merge_df(ml_df, source="frm_ml", overwrite=True)
 
-    return get_df()
+    return get_masked_df()

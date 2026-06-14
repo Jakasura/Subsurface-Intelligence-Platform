@@ -13,12 +13,12 @@ from utils.state_manager import load_las_to_state
 from utils.render_cards import render_cards
 
 # reuse existing loaders
-from .las_upload import (
+from .las_upload_v2 import (
     read_las_with_fallback,
     get_well_value
 )
 
-from .traj_upload import (
+from .traj_upload_v2 import (
     load_trajectory_data
 )
 
@@ -235,13 +235,28 @@ def render_file_selector(scan_result):
             traj_paths = [traj_files[traj_files.file==f].path.values[0] for f in selected_traj]
             traj_dict = {}
             for p in traj_paths:
-                name = Path(p).stem
                 try:
-                    df_single = load_trajectory_data(p)
-                    if df_single is not None:
-                        traj_dict[name] = df_single
+                    # read file as binary
+                    with open(p, "rb") as f:
+                        raw = f.read()
+
+                    buf = BytesIO(raw)
+                    buf.name = Path(p).name  # IMPORTANT: supaya .name tersedia
+
+                    result = load_trajectory_data(buf)
+
+                    if result is None:
+                        continue
+
+                    # handle single or multi return
+                    if isinstance(result, dict):
+                        traj_dict.update(result)
+                    else:
+                        name = Path(p).stem
+                        traj_dict[name] = result
+
                 except Exception as e:
-                    st.warning(f"{name} failed: {e}")
+                    st.warning(f"{Path(p).stem} failed: {e}")
             if traj_dict:
                 if len(traj_dict)==1:
                     st.session_state["trajectory_df"] = list(traj_dict.values())[0]

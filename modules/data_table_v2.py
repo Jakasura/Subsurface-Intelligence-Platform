@@ -5,8 +5,14 @@ import pandas as pd
 import io
 
 from utils.state_manager import (
+    get_masked_df,
     get_meta,
-    get_registry
+    get_registry,
+    apply_masks, 
+    add_depth_mask,
+    get_state, 
+    remove_mask,
+    get_df
 )
 
 def _detect_depth_column(df):
@@ -52,6 +58,51 @@ def _detect_depth_column(df):
 
     return None
 
+# internal helper (tidak mengganggu API lama)
+def _normalize_curves(curves):
+    """
+    Backward-safe normalization:
+    - None → ALL curves
+    - list → dict
+    - dict → unchanged
+    """
+    if curves is None:
+        return None  # ALL curves
+
+    if isinstance(curves, list):
+        return {c: True for c in curves}
+
+    if isinstance(curves, dict):
+        return curves
+
+    return None
+
+def filter_masks_by_selected_curves(masks, selected_curves):
+    if not selected_curves:
+        return masks
+
+    selected_set = set(selected_curves)
+    filtered = []
+
+    for m in masks:
+        curves = m.get("curves")
+
+        # ALL CURVES mask → selalu tampil
+        if curves is None:
+            filtered.append(m)
+            continue
+
+        if not isinstance(curves, dict):
+            continue
+
+        mask_curves = {c for c, v in curves.items() if v}
+
+        # tampilkan kalau overlap
+        if mask_curves.intersection(selected_set):
+            filtered.append(m)
+
+    return filtered
+
 def render_data_table(df):
     """
     Enhanced Data Table Viewer
@@ -74,8 +125,8 @@ def render_data_table(df):
     # =====================================================
     # Merge calculated columns (existing behavior preserved)
     # =====================================================
-    df_display = df.copy()
-
+    # df_display = df.copy()
+    df_display = get_masked_df()
     calc_columns = {
         'df_vsh': 'VSH',
         'df_poro': 'Porosity',
@@ -102,6 +153,7 @@ def render_data_table(df):
     raw_cols = groups.get("uploaded", [])
 
     calc_cols = (
+        groups.get("conditioning", []) +
         groups.get("petrophysics", []) +
         groups.get("rock_physics", []) +
         groups.get("geomechanics", []) +
@@ -142,7 +194,165 @@ def render_data_table(df):
 
     has_depth = depth_col is not None
 
+    # =====================================================
+    # DELETE CURVES (NEW FEATURE)
+    # =====================================================
+    st.markdown("### 🗑️ Manage Curves")
 
+    delete_candidates = [
+        c for c in df_display.columns
+        if c != depth_col
+    ]
+
+    selected_delete = st.multiselect(
+        "Select curves to delete from state:",
+        options=delete_candidates,
+        key="delete_curves_select"
+    )
+
+    c1, c2 = st.columns(2)
+
+    with c1:
+        confirm_delete = st.checkbox("I understand this will permanently remove selected curves")
+
+    with c2:
+        delete_clicked = st.button(
+            "Delete Selected Curves",
+            type="primary",
+            use_container_width=True
+        )
+
+    if delete_clicked:
+
+        if not selected_delete:
+            st.warning("No curves selected")
+        elif not confirm_delete:
+            st.warning("Please confirm deletion")
+        else:
+            from utils.state_manager import delete_columns, set_df, get_df
+            delete_columns(selected_delete)
+            updated_df = get_df(copy=False)
+            set_df(updated_df)
+            st.success(f"Deleted {len(selected_delete)} curves")
+            st.rerun()
+
+    # =====================================================
+    # 🧹 MASKING SYSTEM
+    # =====================================================
+    with st.expander("🧹 MASKING SYSTEM"):
+        st.markdown("### 🧹 Depth Masking (QC Tool)")
+        if has_depth:
+
+            c1, c2 = st.columns(2)
+
+            with c1:
+                mask_start = st.number_input("Start Depth")
+
+            with c2:
+                mask_end = st.number_input("End Depth")
+
+            mask_curves = st.multiselect(
+                "Curves (empty = all)",
+                options=cols_to_show
+            )
+
+            if st.button("Add Mask", type="primary"):
+
+                mask_id = add_depth_mask(
+                    mask_start,
+                    mask_end,
+                    curves=mask_curves if mask_curves else None
+                )
+
+                st.session_state["mask_created_msg"] = mask_id
+                st.rerun()
+        if "mask_created_msg" in st.session_state:
+            st.success(f"Mask created successfully: {st.session_state.pop('mask_created_msg')}")
+
+        st.markdown("### ♻️ Restore Mask")
+        state = get_state()
+        masks = state.get("data_masks", {}).get("depth", [])
+
+        # =====================================================
+        # CURVE CONTEXT (IMPORTANT)
+        # =====================================================
+        selected_curves_context = cols_to_show  # curve yang user pilih di atas
+
+        filtered_masks = filter_masks_by_selected_curves(
+            masks,
+            selected_curves_context
+        )
+
+        if filtered_masks:
+
+            mask_map = {}
+
+            for m in filtered_masks:
+                curves = _normalize_curves(m.get("curves"))
+
+                if curves is None:
+                    curve_text = "ALL"
+                elif isinstance(curves, dict):
+                    curve_text = ",".join([c for c, v in curves.items() if v][:2])
+                else:
+                    curve_text = "?"
+
+                label = f"[{m['start']:.1f}-{m['end']:.1f}] {curve_text}"
+                mask_map[label] = m
+
+            if not mask_map:
+                st.info("No valid masks to display.")
+                return
+
+            selected_mask_label = st.selectbox(
+                "Select mask",
+                list(mask_map.keys()),
+                index=0
+            )
+
+            selected_mask = mask_map.get(selected_mask_label)
+
+            if selected_mask is None:
+                st.warning("Mask selection invalid.")
+                return
+
+            curves = _normalize_curves(selected_mask.get("curves"))
+
+            if curves is None:
+                st.info("This mask applies to ALL curves (cannot partially restore)")
+            else:
+                curve_list = list(curves.keys()) if curves else []
+
+                selected_curves_to_restore = st.multiselect(
+                    "Select curves to restore",
+                    curve_list
+                )
+
+                if st.button("Restore Selected Curves", type="primary"):
+
+                    curves = _normalize_curves(selected_mask.get("curves"))
+
+                    if isinstance(curves, dict):
+
+                        if not selected_curves_to_restore:
+                            st.warning("No curves selected to restore")
+                            return
+
+                        for c in selected_curves_to_restore:
+                            if c in curves:
+                                curves[c] = False
+
+                        selected_mask["curves"] = curves
+
+                        # simpan state dulu (penting kalau state manager kamu mutable)
+                        st.session_state["data_masks"] = state.get("data_masks", {})
+
+                        # flag success
+                        st.session_state["restore_success"] = True
+
+                        st.rerun()
+        if st.session_state.pop("restore_success", False):
+            st.success("Mask restored successfully")
     # =====================================================
     # Depth filter
     # =====================================================
@@ -173,7 +383,7 @@ def render_data_table(df):
     # =====================================================
     with st.expander("Filter Data"):
         filter_mask = pd.Series(True, index=df_display.index)
-        for col in cols_to_show:
+        for i, col in enumerate(cols_to_show):
             if pd.api.types.is_numeric_dtype(df_display[col]):
 
                 min_val = float(df_display[col].min())
@@ -192,7 +402,7 @@ def render_data_table(df):
                         min_val,
                         max_val,
                         (min_val, max_val),
-                        key=f"filter_{col}"
+                        key=f"filter_Data_{col}_{i}"
                     )
 
                     mask = (
@@ -456,11 +666,8 @@ def render_data_table(df):
     # =====================================================
     # Display dataframe (existing)
     # =====================================================
-    st.dataframe(
-        df_display,
-        use_container_width=True,
-        height=500
-    )
+    df_display = df_display.loc[:, ~df_display.columns.duplicated()]
+    st.dataframe(df_display, use_container_width=True, height=500)
 
     # =====================================================
     # Statistics summary (existing)

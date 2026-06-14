@@ -4,7 +4,7 @@ import numpy as np
 import matplotlib.pyplot as plt
 import plotly.graph_objects as go
 from modules.frm.subtab_calc import subtab_calc
-from utils.state_manager import get_df, merge_df, set_result, get_result, get_grouped_curve_options, set_unit
+from utils.state_manager import get_masked_df, merge_df, set_result, get_result, get_grouped_curve_options, set_unit
 from modules.log_display.ui.depth_window_ui import render_depth_window_ui
 
 # ======================================
@@ -15,7 +15,7 @@ def render_facies_fluid_tab(df):
 
     options = get_grouped_curve_options()
 
-    master_df = get_df()
+    master_df = get_masked_df()
     all_cols = master_df.columns.tolist()
 
     if not options:
@@ -62,7 +62,7 @@ def render_facies_fluid_tab(df):
                 master_df = master_df.drop(columns=[col])
         merge_df(master_df, source="frm_facies_reset", overwrite=True)
         st.success("Facies reset")
-        return get_df()
+        return get_masked_df()
 
     # RUN
     if run_clicked and vp_col != "None" and vs_col != "None" and rho_col != "None":
@@ -108,7 +108,7 @@ def render_facies_fluid_tab(df):
         st.success("Facies & Fluid generated")
         st.dataframe(out_df, use_container_width=True)
 
-    return get_df()
+    return get_masked_df()
 
 
 # ======================================
@@ -207,7 +207,7 @@ def render_multiwell_batch_tab(
 def render_forward_modeling_ui(df):
     st.markdown("### Forward Modeling / Synthetic Seismic Settings")
 
-    master_df = get_df()
+    master_df = get_masked_df()
     all_cols = master_df.columns.tolist()
     options = get_grouped_curve_options()
     if not options:
@@ -497,7 +497,7 @@ def plot_forward_modeling_tracks(df, depth_col, vp_col, vs_col, rho_col):
     st.plotly_chart(fig, use_container_width=True)
 
 def render_forward_modeling_tab(df):
-    master_df = get_df()
+    master_df = get_masked_df()
 
     ui = render_forward_modeling_ui(master_df)
     if ui is None:
@@ -530,7 +530,7 @@ def render_forward_modeling_tab(df):
 
         set_result("frm", "fw_state", fw_state)
         st.success("Forward Modeling reset")
-        return get_df()
+        return get_masked_df()
 
     # SAVE STATE
     set_result("frm", "fw_state", fw_state)
@@ -540,7 +540,7 @@ def render_forward_modeling_tab(df):
         # 🚨 VALIDASI INPUT
         if not ui["vp_col"] or not ui["vs_col"] or not ui["rho_col"]:
             st.warning("Please select VP, VS, and Density curves before running.")
-            return get_df()
+            return get_masked_df()
 
         # 🚨 VALIDASI COLUMN ADA DI DF
         missing_cols = [
@@ -549,7 +549,7 @@ def render_forward_modeling_tab(df):
         ]
         if missing_cols:
             st.error(f"Missing columns in dataframe: {missing_cols}")
-            return get_df()
+            return get_masked_df()
 
         # ==============================
         # 🔥 FIX UTAMA: ISOLATE INPUT
@@ -609,7 +609,7 @@ def render_forward_modeling_tab(df):
             ui["rho_col"]
         )
 
-    return get_df()
+    return get_masked_df()
 
 # ======================================
 # AVO Calculation Function
@@ -682,7 +682,7 @@ def compute_avo_cached(vp, vs, rho, method):
 def render_avo_tab(df):
     st.markdown("### 📐 AVO Analysis (Well-Based)")
 
-    master_df = get_df()
+    master_df = get_masked_df()
     options = get_grouped_curve_options()
 
     if not options:
@@ -790,7 +790,7 @@ def render_avo_tab(df):
 
         merge_df(master_df, source="frm_avo_reset", overwrite=True)
         st.success("AVO reset")
-        return get_df()
+        return get_masked_df()
 
     # ======================================
     # RUN
@@ -1035,4 +1035,4 @@ def render_avo_tab(df):
         st.markdown("### 📋 Result Preview")
         st.dataframe(out_df, use_container_width=True)
     st.info(f"Using AVO Method: {avo_method}")
-    return get_df()
+    return get_masked_df()

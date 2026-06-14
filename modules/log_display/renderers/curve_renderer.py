@@ -3,6 +3,7 @@ import plotly.graph_objects as go
 from modules.log_display.renderers.shading_renderer import apply_curve_shading
 from modules.log_display.renderers.zone_renderer import render_zones
 from modules.log_display.utils.color_utils import hex_to_rgba as safe_hex_to_rgba
+from utils.state_manager import get_masked_df
 
 
 
@@ -93,6 +94,8 @@ def render_curves(
     # Jangan slicing lagi di sini
     # =========================================
     depth_window = np.asarray(depth, dtype=float)
+    df_raw = get_masked_df()
+    df = df_raw.copy()
     df_window = df
 
     if len(depth_window) == 0:

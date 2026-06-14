@@ -3,13 +3,15 @@ from modules.log_display.utils.safe_keys import safe_key
 from .shading_ui import render_shading_ui
 from .zonation_ui import render_zonation_ui
 
-from utils.state_manager import get_grouped_curve_options
+from utils.state_manager import get_grouped_curve_options, get_masked_df
 
 
 
 def render_curve_ui(df, track_index, las=None, prefix="log"):
+    df_raw = get_masked_df()
+    df = df_raw.copy()
     if df.empty:
-        st.warning("Dataframe kosong. Tidak ada kurva untuk ditampilkan.")
+        st.warning("Dataframe is empty. Please load data to configure curves.")
         return []
 
     st.markdown(f"### Track {track_index+1} Curve Settings")

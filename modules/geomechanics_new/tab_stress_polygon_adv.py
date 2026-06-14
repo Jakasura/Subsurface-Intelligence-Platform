@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from utils.state_manager import get_df
+from utils.state_manager import get_masked_df
 from .geomech_core import horizontal_stress
 
 from .debug.debug_stress_polygon import debug_stress_polygon
@@ -12,7 +12,7 @@ def render_stress_polygon_tab():
     st.subheader("Stress Polygon & Faulting Regime (Zoback - Advanced)")
     st.caption("⚠️ Indicative only – not for drilling design")
 
-    df = get_df()
+    df = get_masked_df()
     if df is None or df.empty:
         st.warning("Geomechanics dataset is empty.")
         return
@@ -42,7 +42,7 @@ def render_stress_polygon_tab():
         (df_clean["Sv_MPa"] > df_clean["PorePressure_MPa"] * 0.9)
     )
 
-    df_clean = df[mask_valid].sort_values("Depth_m").reset_index(drop=True)
+    df_clean = df_clean.loc[mask_valid].sort_values("Depth_m").reset_index(drop=True)
 
     if df_clean.empty:
         st.error("No valid data for stress polygon.")

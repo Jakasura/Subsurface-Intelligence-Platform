@@ -9,7 +9,7 @@ from utils.plot_petrophysics import create_log_plot
 # State Manager
 # ==============================
 from utils.state_manager import (
-    get_df,
+    get_masked_df,
     add_column,
     set_result,
     get_result,
@@ -25,7 +25,7 @@ def render_custom_tab():
     # ===============================
     # GET MASTER DATA (CRITICAL)
     # ===============================
-    df = get_df()
+    df = get_masked_df()
     options = get_grouped_curve_options()
     if df.empty:
         st.info("⬅️ Upload LAS file first.")
@@ -206,7 +206,7 @@ def render_custom_tab():
                 col_name = col_name.strip()
                 expr = expr.strip()
 
-                df = get_df()
+                df = get_masked_df()
 
                 # ===============================
                 # SAFE DICT
@@ -268,7 +268,7 @@ def render_custom_tab():
     with col2:
         st.subheader("📈 Log Display")
 
-        df = get_df()
+        df = get_masked_df()
         last = get_result("custom", "last_formula", {})
         col_name = last.get("name")
 
@@ -310,7 +310,7 @@ def render_custom_tab():
     with col3:
         st.subheader("📊 Table")
 
-        df = get_df()
+        df = get_masked_df()
         last = get_result("custom", "last_formula", {})
         col_name = last.get("name")
 

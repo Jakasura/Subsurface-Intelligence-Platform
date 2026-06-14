@@ -316,5 +316,5 @@ def spectral_controls():
                     cfg.omp_threshold_max,
                     0.01
                 )
-
+    st.session_state["spectral_config"] = config
     return config

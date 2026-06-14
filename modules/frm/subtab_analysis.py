@@ -3,7 +3,7 @@ import pandas as pd
 import numpy as np
 import uuid
 from sklearn.preprocessing import StandardScaler
-from utils.state_manager import get_df, merge_df, set_result, get_result, get_grouped_curve_options, get_unit_flexible, set_unit
+from utils.state_manager import get_masked_df, merge_df, set_result, get_result, get_grouped_curve_options, get_unit_flexible, set_unit
 
 unique_key = str(uuid.uuid4())[:8]
 # ======================================
@@ -12,7 +12,7 @@ unique_key = str(uuid.uuid4())[:8]
 def Uncertainty_Estimation(df, n_simulations=1000, confidence=0.95, prefix="uncertainty"):
     st.markdown("### 🔹 Uncertainty Estimation")
 
-    master_df = get_df()
+    master_df = get_masked_df()
     numeric_cols = master_df.select_dtypes(include="number").columns.tolist()
     options = get_grouped_curve_options()
 
@@ -71,7 +71,7 @@ def Uncertainty_Estimation(df, n_simulations=1000, confidence=0.95, prefix="unce
         set_unit(f"{selected_col}_upper", base_unit)
         st.success("Uncertainty metrics added")
 
-    return get_df()
+    return get_masked_df()
     
 # ======================================
 # Trend / Regional Correlation dengan Run
@@ -79,7 +79,7 @@ def Uncertainty_Estimation(df, n_simulations=1000, confidence=0.95, prefix="unce
 def Trend_Regional_Correlation(df, prefix="trend"):
     st.markdown("### 🔹 Trend / Regional Correlation")
     options = get_grouped_curve_options()
-    master_df = get_df()
+    master_df = get_masked_df()
 
     if master_df is None or master_df.empty:
         st.warning("No data available.")
@@ -170,7 +170,7 @@ def Trend_Regional_Correlation(df, prefix="trend"):
 
         st.success(f"Correlation added → {col_name}")
 
-    return get_df()
+    return get_masked_df()
 
 
 def render_ml_preview(df, selected_numeric, prefix):
@@ -201,7 +201,7 @@ def render_ml_preview(df, selected_numeric, prefix):
 def ML_Features(df, prefix="ML_FRM_"):
     st.markdown("### 🔹 ML-ready Features")
 
-    master_df = get_df()
+    master_df = get_masked_df()
     options = get_grouped_curve_options()
     numeric_cols = master_df.select_dtypes(include="number").columns.tolist()
     categorical_cols = master_df.select_dtypes(include="object").columns.tolist()
@@ -284,5 +284,5 @@ def ML_Features(df, prefix="ML_FRM_"):
         # 🔥 tampilkan sample saja (biar ringan)
         render_ml_preview(df_out, selected_numeric, prefix="ML_FRM_")
 
-    return get_df()
+    return get_masked_df()
     

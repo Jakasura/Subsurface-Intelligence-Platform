@@ -50,15 +50,14 @@ def create_picket_plot(
 
     fig = go.Figure()
 
-    df_plot = df.copy()
+    from modules.crossplot.crossplot_helpers import prepare_crossplot_df
 
-    cols = [rt_col, porosity_col]
-    if color_by:
-        cols.append(color_by)
-    if "DEPTH" in df_plot.columns:
-        cols.append("DEPTH")
-
-    df_plot = df_plot[cols].dropna()
+    df_plot = prepare_crossplot_df(
+        df,
+        rt_col,
+        porosity_col,
+        color_by
+    )
 
     df_plot["__X__"] = df_plot[rt_col]
     df_plot["__Y__"] = df_plot[porosity_col]
@@ -69,12 +68,13 @@ def create_picket_plot(
     # Data points with optional coloring
     # -------------------------------
     if color_by and color_by in df.columns:
-        colors = df[color_by]
+        colors = df_plot[color_by]
         marker_dict = dict(
             color=colors,
+            colorscale=colormap,
+            showscale=True,
             size=6,
             opacity=0.7,
-            colorscale=colormap,
             colorbar=dict(title=color_by)
         )
     else:

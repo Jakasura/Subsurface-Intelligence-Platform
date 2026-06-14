@@ -166,56 +166,59 @@ def show_rgb_blend_quick(result, key_prefix="rgb_quick"):
     r = extract(f_r)
     g = extract(f_g)
     b = extract(f_b)
-
-    r, g, b = normalize_rgb_v3(r, g, b)
+    
+    rgb = np.stack([r, g, b], axis=-1)
+    rgb = normalize_rgb_v3(rgb)
+    r, g, b = rgb[..., 0], rgb[..., 1], rgb[..., 2]
 
     # =========================================================
     # RGB CUBE FINAL
     # =========================================================
     rgb_vol = np.stack([r, g, b], axis=-1)
 
-    # =========================================================
-    # CHANNELS (WAJIB GEOBODY)
-    # =========================================================
     rgb_r = rgb_vol[..., 0]
     rgb_g = rgb_vol[..., 1]
     rgb_b = rgb_vol[..., 2]
 
-    # =========================================================
-    # LUMINANCE (WAJIB GEOBODY)
-    # =========================================================
     rgb_scalar = 0.299 * rgb_r + 0.587 * rgb_g + 0.114 * rgb_b
 
-    # =========================================================
-    # STATE (DISAMAKAN DENGAN FULL VERSION)
-    # =========================================================
-    st.session_state["rgb_cube"] = rgb_vol
+    view_header = {
+        "inlines": inlines,
+        "crosslines": xlines,
+        "times": times
+    }
 
+    rgb_quick_pack = {
+        # ================= CORE DATA =================
+        "cube": rgb_vol,
+        "channels": {
+            "r": rgb_r,
+            "g": rgb_g,
+            "b": rgb_b
+        },
+        "scalar": rgb_scalar,
+
+        # ================= GEOMETRY =================
+        "header": view_header,
+
+        # ================= META =================
+        "freqs": freqs,
+        "freqs_selected": (f_r, f_g, f_b),
+        "mode": "quick"
+    }
+
+    # =========================================================
+    # SINGLE SOURCE OF TRUTH (INI INTI FIX)
+    # =========================================================
+    st.session_state["rgb_quick"] = rgb_quick_pack
+
+    st.session_state["rgb_quick_cube"] = rgb_vol
+    st.session_state["rgb_header"] = view_header
+    st.session_state["rgb_cube"] = rgb_vol
+    st.session_state["rgb_scalar"] = rgb_scalar
     st.session_state["rgb_r"] = rgb_r
     st.session_state["rgb_g"] = rgb_g
     st.session_state["rgb_b"] = rgb_b
-    st.session_state["rgb_scalar"] = rgb_scalar
-
-    st.session_state["rgb_quick"] = {
-        "cube": rgb_vol,
-        "r": rgb_r,
-        "g": rgb_g,
-        "b": rgb_b,
-        "scalar": rgb_scalar,
-        "rgb_scalar": rgb_scalar,
-
-        # IMPORTANT: biar geobody + tab lain kompatibel
-        "freqs": freqs,
-        "freqs_selected": (f_r, f_g, f_b),
-
-        "header": {
-            "inlines": inlines,
-            "crosslines": xlines,
-            "times": times
-        },
-
-        "mode": "quick"
-    }
 
     # =========================================================
     # GEOMETRY SAFETY (SAMA DENGAN FULL)

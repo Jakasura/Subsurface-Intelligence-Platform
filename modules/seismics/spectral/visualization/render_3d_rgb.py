@@ -16,16 +16,18 @@ def render_3d_rgb():
     # =====================================================
     if mode_rgb == "Quick Compute":
 
-        rgb_cube = st.session_state.get("rgb_quick_cube")
+        result = st.session_state.get("rgb_quick")
 
-        if rgb_cube is None:
-            st.warning("No RGB cube found. Generate RGB first.")
+        if result is None:
+            st.warning("No RGB Quick data found. Generate RGB first.")
             return
 
-        header = (
-            st.session_state.get("rgb_header")
-            or st.session_state.get("seismic_header")
-        )
+        rgb_cube = result["cube"]
+        header = result.get("header") or st.session_state.get("seismic_header")
+
+        if rgb_cube is None:
+            st.warning("RGB cube is empty")
+            return
 
         interactive_3d_rgb(
             rgb_cube,

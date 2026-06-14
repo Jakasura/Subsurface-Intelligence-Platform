@@ -19,7 +19,7 @@ from modules.petrophysics_new.unit_handler import (
 # State Manager
 # ==============================
 from utils.state_manager import (
-    get_df,
+    get_masked_df,
     add_column,
     set_result,
     get_result,
@@ -30,7 +30,7 @@ from utils.state_manager import (
 def render_perm_tab():
     st.subheader("Permeability")
 
-    df = get_df()
+    df = get_masked_df()
     depth_col = get_meta("depth_column", "DEPT")
 
     options = get_grouped_curve_options()
@@ -434,7 +434,7 @@ def render_perm_tab():
     with col2:
         st.subheader("📈 Log Display")
 
-        df = get_df()
+        df = get_masked_df()
         last_perm = get_result("petrophysics", "last_perm", default={})
 
         if not last_perm:
@@ -459,7 +459,7 @@ def render_perm_tab():
     with col3:
         st.subheader("📊 Table Preview")
 
-        df = get_df()
+        df = get_masked_df()
         perm_cols = [
             c for c in df.columns
             if c.upper().startswith("PERM_")
