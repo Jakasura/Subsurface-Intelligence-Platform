@@ -6,27 +6,26 @@ def ensure_depth_m(df, depth, unit):
     return df
     
 def detect_depth_column(df):
+
     candidates = [
-        "DEPT",
         "DEPTH",
-        "Depth",
+        "DEPT",
         "MD",
         "TVD",
-        "DEPTT"
+        "TVDSS"
     ]
 
-    # exact match dulu
-    for c in candidates:
-        if c in df.columns:
+    # check columns
+    for c in df.columns:
+        if str(c).upper() in candidates:
             return c
 
-    # fallback: case-insensitive match
-    lower_map = {col.lower(): col for col in df.columns}
-    for c in candidates:
-        if c.lower() in lower_map:
-            return lower_map[c.lower()]
+    # check index
+    if df.index.name:
+        if str(df.index.name).upper() in candidates:
+            return df.index.name
 
-    raise ValueError("No depth column found in LAS file")
+    return None
     
 def normalize_depth(depth, unit):
     if unit.lower() == "ft":

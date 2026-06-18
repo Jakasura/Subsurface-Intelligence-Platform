@@ -46,11 +46,16 @@ from modules.export_v2 import export_data
 from modules.reservoir.main import render_reservoir
 from modules.data_conditioning.render_data_conditioning_tab import render_data_conditioning_tab
 
+from utils.render_cards import render_cards
+
 
 # ======================================================
 # INIT STATE
 # ======================================================
 init_state()
+
+if "project_refresh" not in st.session_state:
+    st.session_state.project_refresh=False
 
 import os, sys
 
@@ -100,7 +105,174 @@ def render_section_title(title, subtitle=None):
 def render_las_empty_message(title: str, description_md: str):
     render_section_title(title)
     st.markdown(description_md)
-    st.info("⬅️ Please upload a LAS file to activate this feature.")
+
+def reset_project():
+
+    keep_states = {
+        "journey_started",
+        "splash_done",
+        "active_tab",
+    }
+
+    for key in list(st.session_state.keys()):
+        if key not in keep_states:
+            del st.session_state[key]
+
+
+    # pastikan tetap masuk workflow
+    st.session_state.journey_started = True
+
+    # kembali ke tab data input
+    st.session_state.active_tab = "📂 DATA INPUT"
+
+    st.rerun()
+
+def get_project_status():
+
+    status = []
+
+    # WELL LOG
+    if has_las_data():
+
+        df = get_df()
+
+        curves = 0
+
+        if isinstance(df, pd.DataFrame):
+            curves = len(df.columns)
+
+
+        status.append(
+            {
+                "name":"Well Logs",
+                "icon":"🟢",
+                "curves":curves,
+                "samples":len(df) if isinstance(df,pd.DataFrame) else 0
+            }
+        )
+
+
+    # TRAJECTORY
+    traj = st.session_state.get("trajectory_df")
+
+    if traj is not None:
+
+        status.append(
+            {
+                "name":"Trajectory",
+                "icon":"🟣",
+                "samples": len(traj),
+                "type":"Survey Points"
+            }
+        )
+
+
+    # SEISMIC
+    seismic_keys = [
+        "seismic_data",
+        "seismic_cube",
+        "segy_data",
+        "seismic_volume"
+    ]
+
+
+    for key in seismic_keys:
+
+        if key in st.session_state and st.session_state[key] is not None:
+
+
+            seismic_obj = st.session_state[key]
+
+
+            try:
+                shape = seismic_obj.shape
+            except:
+                shape = None
+
+
+            status.append(
+                {
+                    "name":"Seismic",
+                    "icon":"🔵",
+                    "shape":shape,
+                    "type":key
+                }
+            )
+
+            break
+
+    return status
+
+def render_sidebar_status():
+
+    status = get_project_status()
+
+
+    st.markdown(
+    """
+    <div style="
+    background:#060a18;
+    border:1px solid rgba(249,115,22,.3);
+    border-radius:14px;
+    padding:12px;
+    ">
+    """,
+    unsafe_allow_html=True
+    )
+
+
+    st.markdown(
+    f"""
+    <div style="
+    color:#f97316;
+    font-size:13px;
+    font-weight:700;
+    ">
+    DATASET STATUS
+    </div>
+
+    <div style="
+    font-size:24px;
+    color:#e5e7eb;
+    font-weight:700;
+    ">
+    {len(status)}
+    </div>
+
+    <div style="
+    color:#9ca3af;
+    font-size:12px;
+    ">
+    Active Dataset
+    </div>
+    """,
+    unsafe_allow_html=True
+    )
+
+
+    st.markdown("</div>",unsafe_allow_html=True)
+
+
+
+    for item in status:
+
+        st.markdown(
+        f"""
+        <div style="
+        margin-top:8px;
+        padding:8px;
+        border-radius:10px;
+        background:#0b1220;
+        border:1px solid #1f2937;
+        ">
+
+        {item["icon"]}
+        <b>{item["name"]}</b>
+
+        </div>
+        """,
+        unsafe_allow_html=True
+        )
 
 # ======================================================
 # PAGE CONFIG
@@ -114,6 +286,216 @@ st.set_page_config(
 LOGO_PATH = "assets/petrophysics_logo.png"
 DASHBOARD_VERSION = "5.0.0"
 
+# ======================================================
+# SIDEBAR
+# ======================================================
+def render_project_sidebar():
+    with st.sidebar:
+        if os.path.exists(LOGO_PATH):
+            st.image(LOGO_PATH, use_container_width=True)
+        st.markdown("---")
+
+        # ==============================
+        # PROJECT STATUS
+        # ==============================
+        st.subheader("📁 Project Status")
+        project_status = get_project_status()
+
+        if project_status:
+            names = [x["name"] for x in project_status]
+
+            st.success(f"🟢 {len(project_status)} Dataset Active")
+            for item in project_status:
+
+
+                # =====================
+                # WELL LOGS
+                # =====================
+                if item["name"] == "Well Logs":
+
+                    st.markdown(
+                    f"""
+                    <div style="
+                    padding:8px 10px;
+                    margin-bottom:14px;
+                    background:#0b1220;
+                    border-radius:10px;
+                    border:1px solid #1f2937;
+                    font-size:13px;
+                    line-height:1.35;
+                    ">
+
+                    {item["icon"]}
+                    <b>{item["name"]}</b>
+
+
+                    <div style="
+                    margin-top:4px;
+                    padding-left:18px;
+                    font-size:12px;
+                    color:#d1d5db;
+                    line-height:1.1;
+                    ">
+
+                    📊 Samples :
+                    <b>{item.get("samples",0):,}</b><br>
+                    📈 Curves :
+                    <b>{item.get("curves",0)}</b>
+
+                    </div>
+
+
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                    )
+
+                # =====================
+                # TRAJECTORY
+                # =====================
+                elif item["name"] == "Trajectory":
+
+                    st.markdown(
+                    f"""
+                    <div style="
+                    padding:8px 10px;
+                    margin-bottom:14px;
+                    background:#0b1220;
+                    border-radius:10px;
+                    border:1px solid #1f2937;
+                    font-size:13px;
+                    line-height:1.35;
+                    ">
+
+                    {item["icon"]}
+                    <b>{item["name"]}</b>
+
+
+                    <div style="
+                    margin-top:4px;
+                    padding-left:18px;
+                    font-size:12px;
+                    color:#d1d5db;
+                    line-height:1.1;
+                    ">
+
+                    📍 Survey Points :
+                    <b>{item.get("samples",0):,}</b><br>
+                    🧭 Type :
+                    <b>{item.get("type","Survey")}</b>
+
+                    </div>
+
+
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                    )
+
+                # =====================
+                # SEISMIC
+                # =====================
+                elif item["name"] == "Seismic":
+                    shape = item.get("shape")
+
+                    if shape:
+                        seismic_info = " × ".join(
+                            map(str,shape)
+                        )
+                    else:
+                        seismic_info = "Loaded"
+
+                    st.markdown(
+                    f"""
+                    <div style="
+                    padding:8px 10px;
+                    margin-bottom:14px;
+                    background:#0b1220;
+                    border-radius:10px;
+                    border:1px solid #1f2937;
+                    font-size:13px;
+                    line-height:1.35;
+                    ">
+
+                    {item["icon"]}
+                    <b>{item["name"]}</b>
+
+
+                    <div style="
+                    margin-top:4px;
+                    padding-left:18px;
+                    font-size:12px;
+                    color:#d1d5db;
+                    line-height:1.1;
+                    ">
+
+                    🧊 Volume :
+                    <b>{seismic_info}</b><br>
+                    📂 Source :
+                    <b>{item.get("type","Seismic")}</b>
+
+                    </div>
+
+
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                    )
+        else:
+            st.info("⚪ Empty Workspace")
+
+            st.caption(
+                """
+                Supported:
+
+                • LAS / Well Log
+                • Trajectory
+                • Seismic
+                """
+            )
+
+        st.markdown("---")
+
+        # ==============================
+        # PROJECT CONTROL
+        # ==============================
+        st.subheader("⚙️ Project Control")
+        if st.session_state.journey_started:
+            st.warning(
+                """
+                Reset will remove:
+
+                • Uploaded data
+                • Metadata
+                • Calculations
+                • Generated results
+                """
+            )
+
+            confirm_reset = st.checkbox(
+                "Confirm reset project"
+            )
+
+            if confirm_reset:
+
+                if st.button(
+                    "♻️ RESET PROJECT",
+                    use_container_width=True
+                ):
+
+                    reset_project()
+
+        st.markdown("---")
+
+        st.caption(
+            f"""
+            Version: {DASHBOARD_VERSION}
+
+            Developed for
+            Subsurface Analytics Workflow
+            """
+        )
+        st.markdown("💡 **Suggestions / Feedback:** [Click here](https://forms.gle/1RJnrpLVMPbjPPkX8)")
 # ======================================================
 # GLOBAL CSS (SPLASH + THEME + COMPONENT)
 # ======================================================
@@ -431,9 +813,7 @@ if not st.session_state.journey_started:
 if not st.session_state.journey_started:
 
     if st.session_state.active_tab == "🏠 HOME":
-        render_home(
-            show_start_button=True
-        )
+        render_home(show_start_button=True)
 
     elif st.session_state.active_tab == "📊 OVERVIEW":
         render_overview()
@@ -459,6 +839,7 @@ if st.session_state.journey_started:
 
             render_section_title("Data Input")
             render_data_tab()
+            render_project_sidebar()
 
     # ======================================================
     # WELL INFO TAB
@@ -466,21 +847,35 @@ if st.session_state.journey_started:
     if "ℹ️ WELL INFO" in tab_map:
         with tab_map["ℹ️ WELL INFO"]:
 
-            if has_las_data():  # jangan pakai las_ready global
+            if has_las_data():
                 render_section_title("Well Information")
+                well_info_data = get_meta("well_info")
+                curves_df = get_meta("curves_df")
+                df_original = get_raw_df()
+
+                if well_info_data is None:
+                    well_info_data = {}
+
+                if curves_df is None:
+                    curves_df = pd.DataFrame()
+
+                if df_original is None:
+                    df_original = pd.DataFrame()
+
                 render_well_info_tab(
-                    well_info_data=get_meta("well_info", {}),
-                    curves_df=get_meta("curves_df", pd.DataFrame()),
-                    df_log=get_log_df()
+                    well_info_data=well_info_data,
+                    curves_df=curves_df,
+                    df_original=df_original
                 )
             else:
                 render_las_empty_message(
                     "Well Information",
                     """
-                    **Welcome to the Well Information panel!**
+                    **Welcome to the Well Information!**
 
-                    This section provides detailed metadata about your well once a LAS file is uploaded. You will be able to view:
-
+                    This section provides detailed metadata about your well once a LAS file is uploaded. 
+                    
+                    You will be able to view:
                     - **Well Name** – the official name of the well
                     - **Company / Operator** – the organization responsible for drilling
                     - **Field / Location** – field name and coordinates
@@ -489,6 +884,7 @@ if st.session_state.journey_started:
                     **Tip:** No LAS file uploaded yet. Upload a LAS file using the sidebar to view well details and available log curves.
                     """
                 )
+                st.info("⬅️ Please upload a Well data to activate the Well Info module.")
         
     # ======================================================
     # DATA CONDITIONING TAB
@@ -496,13 +892,13 @@ if st.session_state.journey_started:
     if "🧼 DATA CONDITIONING" in tab_map:
         with tab_map["🧼 DATA CONDITIONING"]:
 
-            render_section_title("🧼 Data Conditioning")
+            render_section_title("Data Conditioning")
 
             if has_las_data():
                 render_data_conditioning_tab()
             else:
                 st.markdown("""
-                **Welcome to Data Conditioning!**
+                **Welcome to Data Conditioning Module!**
 
                 This module allows you to clean, normalize, and prepare well log data before interpretation.
 
@@ -515,7 +911,7 @@ if st.session_state.journey_started:
 
                 **Tip:** Upload a LAS file first to activate this module.
                 """)
-                st.info("⬅️ Please upload LAS file to activate Data Conditioning.")
+                st.info("⬅️ Please upload a Well data to activate the Data Conditioning module.")
 
     # ======================================================
     # LOG DISPLAY TAB
@@ -529,10 +925,11 @@ if st.session_state.journey_started:
                 render_las_empty_message(
                     "Well Log Display",
                     """
-                    **Welcome to the Well Log Display panel!**
+                    **Welcome to the Well Log Display Module!**
 
-                    This section allows you to visualize your well log data once a LAS file is uploaded. You can:
+                    This section allows you to visualize your well log data once a LAS file is uploaded.
 
+                    You can perform:
                     - View multiple log tracks side by side (GR, NPHI, RHOB, DT, RT, PERM, etc.)
                     - Customize track display including colors, axis ranges, and grid settings
                     - Scroll and zoom through depth interactively
@@ -540,6 +937,7 @@ if st.session_state.journey_started:
                     **Tip:** No LAS file uploaded yet. Upload a LAS file using the sidebar to view your well logs.
                     """
                 )
+                st.info("⬅️ Please upload a Well data to activate the Log Display module.")
 
     # ======================================================
     # PETROPHYSICS CALCULATIONS
@@ -552,10 +950,11 @@ if st.session_state.journey_started:
             if not has_las_data():
 
                 st.markdown("""
-                **Welcome to the Petrophysics Calculations panel!**
+                **Welcome to the Petrophysics Calculations Module!**
 
                 This section allows you to perform key petrophysical computations once a LAS file is uploaded.
-
+                
+                You can perform:
                 - Calculate **Shale Volume (Vshale)**
                 - Compute **Porosity**
                 - Estimate **Water Saturation (Sw)**
@@ -565,7 +964,7 @@ if st.session_state.journey_started:
 
                 **Tip:** Upload a LAS file using the sidebar to activate all features.
                 """)
-                st.info("⬅️ Please upload a LAS file to activate this feature.")
+                st.info("⬅️ Please upload a Well data to activate the Petrophysics module.")
 
             else:
                 render_petrophysics()
@@ -581,10 +980,11 @@ if st.session_state.journey_started:
             if not has_las_data():
 
                 st.markdown("""
-                **Welcome to the Rock Physics / FRM panel!**
+                **Welcome to the Rock Physics / FRM Module!**
 
-                This section allows you to generate rock physics attributes and fluid replacement modeling outputs once a LAS file is uploaded. You can:
+                This section allows you to generate rock physics attributes and fluid replacement modeling outputs once a LAS file is uploaded.
 
+                You can perform:
                 - Compute **Acoustic Impedance (AI)**
                 - Compute **Shear Impedance (SI)**
                 - Generate **Vp/Vs**
@@ -594,7 +994,7 @@ if st.session_state.journey_started:
 
                 **Tip:** Upload a LAS file using the sidebar to activate this feature.
                 """)
-                st.info("⬅️ Please upload a LAS file to activate this feature.")
+                st.info("⬅️ Please upload a Well data to activate the Rock Physics module.")
             else:
                 render_frm_tab(df_master)
 
@@ -614,7 +1014,7 @@ if st.session_state.journey_started:
                 This section is designed to analyze mechanical rock properties
                 and in-situ stress conditions derived from well logs.
 
-                **Planned capabilities include:**
+                You can perform:
                 - Estimation of elastic properties (Young’s Modulus, Poisson’s Ratio)
                 - UCS and rock strength correlations
                 - Overburden stress and pore pressure
@@ -624,7 +1024,7 @@ if st.session_state.journey_started:
 
                 **Tip:** Upload a LAS file using the sidebar to activate geomechanics calculations.
                 """)
-                st.info("⬅️ Please upload a LAS file to activate the Geomechanics module.")
+                st.info("⬅️ Please upload a Well data to activate the Geomechanics module.")
 
             else:
                 render_geomechanics_up()
@@ -638,17 +1038,18 @@ if st.session_state.journey_started:
 
             if not has_las_data():
                 st.markdown("""
-                **Welcome to the Crossplot Analysis panel!**
+                **Welcome to the Crossplot Analysis Module!**
 
-                This section allows you to analyze relationships between well log curves once a LAS file is uploaded. You can:
+                This section allows you to analyze relationships between well log curves once a LAS file is uploaded.
 
+                You can perform:
                 - Create scatter plots between any two curves
                 - Apply regression/trendlines
                 - Interactive zoom and hover
 
                 **Tip:** Upload LAS file to activate Crossplot.
                 """)
-                st.info("⬅️ Please upload a LAS file to activate this feature.")
+                st.info("⬅️ Please upload a Well data to activate the Crossplot module.")
             else:
                 render_crossplot_tab()
 
@@ -666,10 +1067,11 @@ if st.session_state.journey_started:
                 render_data_table(df)
             else:
                 st.markdown("""
-                **Welcome to the Data Table Viewer!**
+                **Welcome to the Data Table Viewer Module!**
 
-                This section allows you to inspect all your well log curves and calculated petrophysical parameters once a LAS file is uploaded. You can:
-
+                This section allows you to inspect all your well log curves and calculated petrophysical parameters once a LAS file is uploaded.
+                
+                You can perform:
                 - View raw LAS curves and computed parameters in a table format
                 - Filter, sort, and search through your data interactively
                 - Select or hide columns for customized table view
@@ -677,7 +1079,7 @@ if st.session_state.journey_started:
 
                 **Tip:** No LAS file uploaded yet. Upload a LAS file using the sidebar to activate the Data Table Viewer.
                 """)
-                st.info("⬅️ Please upload a LAS file to activate this feature.")
+                st.info("⬅️ Please upload a Well data to activate the Data Table module.")
 
 
     # ======================================================
@@ -695,17 +1097,18 @@ if st.session_state.journey_started:
 
             else:
                 st.markdown("""
-                **Welcome to the Export panel!**
+                **Welcome to the Export Module!**
 
-                This section allows you to export all processed data and calculated petrophysical parameters once a LAS file is uploaded. You can:
+                This section allows you to export all processed data and calculated petrophysical parameters once a LAS file is uploaded.
 
+                You can perform:
                 - Export **calculated parameters** and raw LAS curves
                 - Download files in **CSV** or **Excel** formats
                 - Use exported data for reporting or further analysis in other tools
 
                 **Tip:** No LAS file uploaded yet. Upload a LAS file using the sidebar to enable data export.
                 """)
-                st.info("⬅️ Please upload a LAS file to activate this feature.")
+                st.info("⬅️ Please upload a Well data to activate the Export module.")
 
     # ======================================================
     # TRAJECTORY TAB
@@ -721,7 +1124,7 @@ if st.session_state.journey_started:
 
                 This module helps you upload, visualize, and analyze well trajectory data through an integrated directional drilling workflow.
 
-                What you can do:
+                You can perform:
                 - Visualize wellbore trajectory in 2D / 3D
                 - Perform survey calculations and directional analysis
                 - Run QAQC and data validation
@@ -732,7 +1135,7 @@ if st.session_state.journey_started:
 
                 Upload trajectory data to unlock the full suite of engineering tools.
                 """)
-
+                st.info("⬅️ Please upload a Trajectory file to activate the Trajectory module.")
             df_trajectory = st.session_state.get("trajectory_df")
             render_trajectory_intelligence(df_trajectory)
 
@@ -769,5 +1172,4 @@ if st.session_state.journey_started:
         with tab_map["🛢️ RESERVOIR"]:
 
             render_section_title("Reservoir Engineering")
-
             render_reservoir()

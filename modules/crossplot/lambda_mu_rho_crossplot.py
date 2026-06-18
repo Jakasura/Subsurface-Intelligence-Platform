@@ -1,24 +1,9 @@
-from modules.crossplot.crossplot_helpers import prepare_crossplot_df
+from modules.crossplot.crossplot_helpers import build_colorbar, prepare_crossplot_df
+from modules.crossplot.crossplot_helpers import _get_curve_unit, _get_curve
 import numpy as np
 import plotly.graph_objects as go
 
 from modules.crossplot.hover_function import build_crossplot_hover
-
-def _get_curve(df, col_name):
-    """
-    Safely get curve from dataframe.
-    Returns None if curve not available.
-    """
-    if col_name is None:
-        return None
-        
-    if col_name not in df.columns:
-        return None
-        
-    return df[col_name]
-
-import plotly.graph_objects as go
-
 
 def lambda_mu_rho_crossplot(
     df,
@@ -27,10 +12,13 @@ def lambda_mu_rho_crossplot(
     lambda_rho_col="LAMBDA_RHO",
     color_by=None,
     colormap="Viridis",
-    title="LambdaRho vs MuRho",
+    title="LambdaRho vs MuRho Crossplot",
     x_range=None,
     y_range=None,
-    show_grid=True
+    show_grid=True,
+    regression=False,
+    regression_type="Linear",
+    poly_order=2,
 ):
     """
     Crossplot LambdaRho vs MuRho
@@ -74,7 +62,7 @@ def lambda_mu_rho_crossplot(
             showscale=True,
             size=6,
             opacity=0.75,
-            colorbar=dict(title=color_by)
+            colorbar=build_colorbar(color_by)
         )
     else:
         marker_dict = dict(
@@ -93,15 +81,60 @@ def lambda_mu_rho_crossplot(
             hovertemplate=hovertemplate
         )
     )
+
+    if regression:
+
+        reg_df = df_plot[[mu_rho_col, lambda_rho_col]].dropna()
+
+        if len(reg_df) > 2:
+
+            x_reg = reg_df[mu_rho_col].values
+            y_reg = reg_df[lambda_rho_col].values
+
+            if regression_type == "Linear":
+
+                coeffs = np.polyfit(x_reg, y_reg, 1)
+
+                x_fit = np.linspace(
+                    x_reg.min(),
+                    x_reg.max(),
+                    200
+                )
+
+                y_fit = np.polyval(coeffs, x_fit)
+
+                fig.add_trace(
+                    go.Scatter(
+                        x=x_fit,
+                        y=y_fit,
+                        mode="lines",
+                        name="Linear Regression",
+                        line=dict(width=3)
+                    )
+                )
     fig.update_layout(meta=dict(hover_cols=hover_cols))
+    lambda_unit = _get_curve_unit(lambda_rho_col)
+    mu_unit = _get_curve_unit(mu_rho_col)
+    x_title = (
+        f"Lambda/Rho [{lambda_unit}]"
+        if lambda_unit
+        else lambda_rho_col
+    )
+
+    y_title = (
+        f"Mu/Rho [{mu_unit}]"
+        if mu_unit
+        else mu_rho_col
+    )
+
     fig.update_xaxes(
-        title=mu_rho_col,
+        title=x_title,
         showgrid=show_grid,
         range=x_range
     )
 
     fig.update_yaxes(
-        title=lambda_rho_col,
+        title=y_title,
         showgrid=show_grid,
         range=y_range
     )

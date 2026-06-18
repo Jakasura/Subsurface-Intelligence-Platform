@@ -2,6 +2,7 @@ import streamlit as st
 import pandas as pd
 from datetime import datetime
 from typing import Any, Optional, Dict, List
+import numpy as np
 
 # =========================================================
 # CONSTANTS
@@ -638,9 +639,6 @@ def load_las_to_state(
     df = _deduplicate_columns(df)
 
     state = _get_state()
-    state["data"]["raw"] = df.copy()
-    state["data"]["master"] = df.copy()
-
     state["meta"]["las_file_uploaded"] = not df.empty
     state["meta"]["file_name"] = file_name
     state["meta"]["encoding"] = encoding
@@ -650,11 +648,23 @@ def load_las_to_state(
     state["meta"]["curve_unit_map"] = curve_unit_map or {}
     # state["meta"]["depth_column"] = depth_col
 
+    df = _deduplicate_columns(df)
+
     depth_col = detect_depth_column(df)
 
     if depth_col:
-        df = df.rename(columns={depth_col: "DEPTH"})
+        if depth_col != "DEPTH":
+            df = df.rename(columns={depth_col: "DEPTH"})
         depth_col = "DEPTH"
+    else:
+        st.warning("No depth column detected")
+        depth_col = None
+
+    state = _get_state()
+
+    state["data"]["raw"] = df.copy()
+    state["data"]["master"] = df.copy()
+
 
     state["meta"]["depth_column"] = depth_col
     state["meta"]["active_data_source"] = source
@@ -837,7 +847,14 @@ def _assign_columns_to_group(columns: List[str], source: str):
         group = "rock_physics"
     elif "geomechanics" in source.lower():
         group = "geomechanics"
-    elif source == "las_upload":
+    # elif source == "las_upload":
+    #     group = "uploaded"
+    elif source in [
+        "las_upload",
+        "excel_upload",
+        "csv_upload",
+        "cloud_upload"
+    ]:
         group = "uploaded"
     elif source == "data_conditioning":
         group = "conditioning"
@@ -884,7 +901,20 @@ def add_column(
     if df_master is None or df_master.empty:
         return None
 
-    data = pd.Series(data).reindex(df_master.index)
+    # data = pd.Series(data).reindex(df_master.index)
+
+    # preserve row order
+    if len(data) != len(df_master):
+        raise ValueError(
+            f"Length mismatch: "
+            f"data={len(data)} "
+            f"master={len(df_master)}"
+        )
+
+    data = pd.Series(
+        np.asarray(data),
+        index=df_master.index
+    )
 
     df_new = pd.DataFrame({col_name: data})
 

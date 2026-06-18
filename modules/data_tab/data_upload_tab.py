@@ -1,7 +1,7 @@
 from modules.data_tab.project_folder_ui import render_project_folder_selector
 import streamlit as st
 import pandas as pd
-from .las_upload_v2 import render_las_upload
+from .las_upload_v3 import render_las_upload
 from .traj_upload_v2 import load_trajectory_data
 from .seismic_upload_v2 import render_segy_upload_tab
 from .witsml_loader_ui import render_witsml_loader
@@ -11,7 +11,7 @@ from .cloud_loader import render_cloud_uploader
 def render_data_tab():
     sub_tabs = st.tabs([
         "📂 Project Folder",
-        "🧾 LAS",
+        "🧾 Well",
         "📡 Trajectory",
         "🌊 Seismic (SEG-Y)",
     ])

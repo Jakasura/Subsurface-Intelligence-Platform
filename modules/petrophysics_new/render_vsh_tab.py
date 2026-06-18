@@ -231,6 +231,7 @@ def render_vsh_tab():
             )
 
             col_name = f"VShale_{method_suffix}_{unit_suffix}"
+
             # ===============================
             # SAVE
             # ===============================
@@ -320,6 +321,7 @@ def render_vsh_tab():
                         "petrophysics_vshale",
                 }
             )
+
             # ===============================
             # CACHE RESULT
             # ===============================

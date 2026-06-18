@@ -276,9 +276,6 @@ def render_home(show_start_button=False):
         - Seismic visualization  
         - Attribute extraction  
         - Geobody detection  
-        - Synthetic seismogram  
-        - AI inversion prep (upcoming)
-        - Well–seismic tie (Upcoming)  
         """)
 
     # ======================================================

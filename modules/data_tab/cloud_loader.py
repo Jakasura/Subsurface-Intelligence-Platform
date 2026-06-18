@@ -1,5 +1,5 @@
 import io, re, requests, streamlit as st
-
+from io import BytesIO
 # =============================
 # URL helpers
 # =============================
@@ -76,3 +76,78 @@ def render_cloud_uploader(supported_formats=None, key_prefix="cloud", multi=True
             st.success(f"{len(st.session_state[f'{key_prefix}_files'])} file(s) ready")
 
     return st.session_state[f"{key_prefix}_files"] if st.session_state[f"{key_prefix}_files"] else None
+
+def download_google_sheet(url):
+    """
+    Download Google Spreadsheet as XLSX.
+    """
+
+    match = re.search(
+        r"/spreadsheets/d/([a-zA-Z0-9-_]+)",
+        url
+    )
+
+    if not match:
+        raise ValueError(
+            "Invalid Google Spreadsheet URL"
+        )
+
+    file_id = match.group(1)
+
+    export_url = (
+        f"https://docs.google.com/spreadsheets/d/"
+        f"{file_id}/export?format=xlsx"
+    )
+
+    r = requests.get(export_url)
+
+    if r.status_code != 200:
+        raise ValueError(
+            "Cannot access spreadsheet. "
+            "Make sure sharing is set to "
+            "'Anyone with the link'."
+        )
+
+    file_obj = BytesIO(r.content)
+
+    file_obj.name = f"{file_id}.xlsx"
+
+    return file_obj
+
+def render_excel_cloud_uploader():
+    st.markdown("### ☁️ Import Excel From Google Sheets")
+
+    st.info(
+        "Google Sheet harus diset "
+        "'Anyone with the link can view'"
+    )
+
+    url = st.text_input(
+        "Google Spreadsheet URL",
+        key="excel_cloud_url"
+    )
+
+    if st.button(
+        "Download Spreadsheet",
+        key="excel_cloud_btn"
+    ):
+
+        try:
+
+            file_obj = download_google_sheet(url)
+
+            st.session_state[
+                "excel_cloud_file"
+            ] = file_obj
+
+            st.success(
+                "Spreadsheet downloaded"
+            )
+
+        except Exception as e:
+
+            st.error(str(e))
+
+    return st.session_state.get(
+        "excel_cloud_file"
+    )

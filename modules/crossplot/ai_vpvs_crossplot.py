@@ -1,23 +1,9 @@
-from modules.crossplot.crossplot_helpers import prepare_crossplot_df
+from modules.crossplot.crossplot_helpers import build_colorbar, prepare_crossplot_df
 import numpy as np
 import plotly.graph_objects as go
+from utils.state_manager import _get_state
 from .hover_function import build_crossplot_hover
-
-def _get_curve(df, col_name):
-    """
-    Safely get curve from dataframe.
-    Returns None if curve not available.
-    """
-    if col_name is None:
-        return None
-        
-    if col_name not in df.columns:
-        return None
-        
-    return df[col_name]
-
-import plotly.graph_objects as go
-
+from modules.crossplot.crossplot_helpers import _get_curve_unit, _get_curve
 
 def ai_vpvs_crossplot(
     df,
@@ -29,7 +15,10 @@ def ai_vpvs_crossplot(
     title="AI vs Vp/Vs Crossplot",
     x_range=None,
     y_range=None,
-    show_grid=True
+    show_grid=True,
+    regression=False,
+    regression_type="Linear",
+    poly_order=2,
 ):
     """
     Crossplot AI vs VPVS
@@ -74,7 +63,7 @@ def ai_vpvs_crossplot(
             showscale=True,
             size=6,
             opacity=0.7,
-            colorbar=dict(title=color_by)
+            colorbar=build_colorbar(color_by)
         )
     else:
         marker_dict = dict(
@@ -94,15 +83,60 @@ def ai_vpvs_crossplot(
         )
     )
 
+    if regression:
+
+        reg_df = df_plot[[vpvs_col, ai_col]].dropna()
+
+        if len(reg_df) > 2:
+
+            x_reg = reg_df[vpvs_col].values
+            y_reg = reg_df[ai_col].values
+
+            if regression_type == "Linear":
+
+                coeffs = np.polyfit(x_reg, y_reg, 1)
+
+                x_fit = np.linspace(
+                    x_reg.min(),
+                    x_reg.max(),
+                    200
+                )
+
+                y_fit = np.polyval(coeffs, x_fit)
+
+                fig.add_trace(
+                    go.Scatter(
+                        x=x_fit,
+                        y=y_fit,
+                        mode="lines",
+                        name="Linear Regression",
+                        line=dict(width=3)
+                    )
+                )
+
+    ai_unit = _get_curve_unit(ai_col)
+    vpvs_unit = _get_curve_unit(vpvs_col)
+    x_title = (
+        f"Vp/Vs [{vpvs_unit}]"
+        if vpvs_unit
+        else vpvs_col
+    )
+
+    y_title = (
+        f"AI [{ai_unit}]"
+        if ai_unit
+        else ai_col
+    )
+
     fig.update_layout(meta=dict(hover_cols=hover_cols))
     fig.update_xaxes(
-        title=vpvs_col,
+        title=x_title,
         showgrid=show_grid,
         range=x_range
     )
 
     fig.update_yaxes(
-        title=ai_col,
+        title=y_title,
         showgrid=show_grid,
         range=y_range
     )

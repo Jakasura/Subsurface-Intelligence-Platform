@@ -3,7 +3,10 @@
 import numpy as np
 import plotly.graph_objects as go
 
+from utils.state_manager import _get_state
 from modules.crossplot.hover_function import build_crossplot_hover
+from modules.crossplot.crossplot_helpers import _get_curve_unit
+from modules.crossplot.crossplot_helpers import build_colorbar
 
 def create_picket_plot(
     df,
@@ -75,7 +78,7 @@ def create_picket_plot(
             showscale=True,
             size=6,
             opacity=0.7,
-            colorbar=dict(title=color_by)
+            colorbar=build_colorbar(color_by)
         )
     else:
         marker_dict = dict(color='blue', size=6, opacity=0.7)
@@ -114,14 +117,28 @@ def create_picket_plot(
     # -------------------------------
     # Layout
     # -------------------------------
+    rt_unit = _get_curve_unit(rt_col)
+    phi_unit = _get_curve_unit(porosity_col)
+    x_title = (
+        f"Resistivity ({rt_col}) [{rt_unit}]"
+        if rt_unit
+        else rt_col
+    )
+
+    y_title = (
+        f"Porosity ({porosity_col}) [{phi_unit}]"
+        if phi_unit
+        else porosity_col
+    )
+
     fig.update_xaxes(
-        title=f"Resistivity ({rt_col}) [ohm·m]",
+        title=x_title,
         type=x_scale,
         showgrid=show_grid,
         range=np.log10(x_range) if (x_range and x_scale=="log") else x_range
     )
     fig.update_yaxes(
-        title=f"Porosity ({porosity_col}) [fraction]",
+        title=y_title,
         type=y_scale,
         showgrid=show_grid,
         range=np.log10(y_range) if (y_range and y_scale=="log") else y_range
@@ -134,5 +151,23 @@ def create_picket_plot(
         height=600,
         margin=dict(l=50, r=50, t=50, b=50)
     )
+
+    if x_scale == "log":
+
+        fig.update_xaxes(
+            minor=dict(
+                ticks="inside",
+                showgrid=True
+            )
+        )
+
+    if y_scale == "log":
+
+        fig.update_yaxes(
+            minor=dict(
+                ticks="inside",
+                showgrid=True
+            )
+        )
 
     return fig

@@ -1,5 +1,6 @@
 import numpy as np
 import plotly.graph_objects as go
+from scipy.fft import rfft, rfftfreq
 
 # =====================================================
 # CORE FFT FUNCTION
@@ -39,7 +40,7 @@ def compute_frequency_spectrum(trace, dt=0.004, smooth_window=10):
 # =====================================================
 # 2D SLICE SPECTRUM
 # =====================================================
-def spectrum_from_slice(cube, slice_type, slice_index, dt):
+def spectrum_from_slice_backup(cube, slice_type, slice_index, dt):
     """
     Compute frequency spectrum for a slice.
     Supports 3D cube ('Inline', 'Crossline') and 2D cube ('Line')
@@ -67,11 +68,72 @@ def spectrum_from_slice(cube, slice_type, slice_index, dt):
     freq = rfftfreq(slice_.shape[1], dt)
     return freq, spec
 
+def spectrum_from_slice(
+    cube,
+    slice_type,
+    slice_index,
+    dt,
+    window="None",
+    spectrum_type="Amplitude"
+):
+
+    # =====================================
+    # Window Function
+    # =====================================
+    def apply_window(data):
+        if window == "Hanning":
+            return data * np.hanning(data.shape[-1])
+        elif window == "Hamming":
+            return data * np.hamming(data.shape[-1])
+        elif window == "Blackman":
+            return data * np.blackman(data.shape[-1])
+        else:
+            return data
+
+    # =====================================
+    # Spectrum conversion
+    # =====================================
+    def convert_spectrum(spec):
+        amp = np.abs(spec)
+        if spectrum_type == "Power":
+            return amp ** 2
+        elif spectrum_type == "dB":
+            return 20 * np.log10(amp + 1e-12)
+        else:
+            return amp
+
+    # =====================================
+    # 2D Line
+    # =====================================
+    if slice_type == "Line":
+        trace = cube[0, slice_index, :]
+        trace = apply_window(trace)
+        fft = rfft(trace)
+        spec = convert_spectrum(fft)
+        freq = rfftfreq(len(trace), dt)
+        return freq, spec
+
+    elif slice_type == "Inline":
+        slice_ = cube[slice_index, :, :]
+
+    elif slice_type == "Crossline":
+        slice_ = cube[:, slice_index, :]
+
+    else:
+        raise ValueError("Invalid slice type")
+
+    slice_ = apply_window(slice_)
+    fft = rfft(slice_, axis=1)
+    spec = convert_spectrum(fft)
+    spec = np.mean(spec, axis=0)
+    freq = rfftfreq(slice_.shape[1], dt)
+
+    return freq, spec
+
 # =====================================================
 # WHOLE CUBE SPECTRUM
 # =====================================================
-
-def spectrum_from_cube(
+def spectrum_from_cube_backup(
     cube,
     dt=0.004,
     smooth_window=10
@@ -96,6 +158,62 @@ def spectrum_from_cube(
         dt=dt,
         smooth_window=smooth_window
     )
+
+def spectrum_from_cube(
+    cube,
+    dt=0.004,
+    smooth_window=10,
+    window="None",
+    spectrum_type="Amplitude"
+):
+
+    # =====================================
+    # Prepare average trace
+    # =====================================
+    if cube.ndim == 2:
+        trace = np.nanmean(cube, axis=0)
+    elif cube.ndim == 3:
+        trace = np.nanmean(cube, axis=(0,1))
+    else:
+        raise ValueError(f"Unsupported cube dimension: {cube.shape}")
+
+    # =====================================
+    # Apply FFT Window
+    # =====================================
+    if window == "Hanning":
+        trace = trace * np.hanning(len(trace))
+    elif window == "Hamming":
+        trace = trace * np.hamming(len(trace))
+    elif window == "Blackman":
+        trace = trace * np.blackman(len(trace))
+
+    # =====================================
+    # FFT
+    # =====================================
+    fft = np.fft.rfft(trace)
+    freq = np.fft.rfftfreq(len(trace), dt)
+    spec = np.abs(fft)
+
+    # =====================================
+    # Spectrum conversion
+    # =====================================
+    if spectrum_type == "Power":
+        spec = spec ** 2
+    elif spectrum_type == "dB":
+        spec = 20 * np.log10(spec + 1e-12)
+
+    # =====================================
+    # Optional smoothing
+    # =====================================
+    if smooth_window and smooth_window > 1:
+        kernel = np.ones(smooth_window) / smooth_window
+        spec = np.convolve(
+            spec,
+            kernel,
+            mode="same"
+        )
+
+    return freq, spec
 
 # =====================================================
 # FREQUENCY SPECTRUM VIEWER
@@ -162,7 +280,6 @@ def plot_frequency_spectrum(freq, spec, label=None, show_dominant=True):
 # =====================================================
 # DOMINANT FREQUENCY DETECTION
 # =====================================================
-
 def detect_dominant_frequency(freq, spec, fmin=0.0, fmax=None):
     """
     Detect dominant frequency from amplitude spectrum.
@@ -263,13 +380,29 @@ def compute_bandwidth(freq, spec, fmin=0.0):
 # =====================================================
 # VERTICAL RESOLUTION
 # =====================================================
-def estimate_vertical_resolution(velocity, dominant_freq):
+def estimate_vertical_resolution(
+    velocity,
+    dominant_freq
+):
 
-    if dominant_freq is None or dominant_freq == 0:
+    if not dominant_freq:
         return None
 
-    return velocity / (4 * dominant_freq)
+    wavelength = velocity / dominant_freq
+    return wavelength / 4
 
+def estimate_tuning_thickness(
+    velocity,
+    dominant_freq
+):
+
+    if not dominant_freq:
+        return None
+
+    wavelength = velocity / dominant_freq
+    tuning = wavelength / 4
+
+    return tuning
 
 def analyze_spectrum(freq, spec, fmin=1.0):
 
@@ -286,3 +419,85 @@ def analyze_spectrum(freq, spec, fmin=1.0):
         "bw_low": f_low,
         "bw_high": f_high
     }
+
+def compute_peak_frequency(freq, spec):
+
+    if len(freq) == 0:
+        return None, None
+
+    idx = np.argmax(spec)
+    return (freq[idx], spec[idx])
+
+def compute_spectral_flatness(spec):
+
+    spec = np.asarray(spec)
+    spec = spec[spec > 0]
+    if len(spec)==0:
+        return None
+
+    geometric = np.exp(np.mean(np.log(spec)))
+    arithmetic = np.mean(spec)
+
+    return geometric / arithmetic
+
+def compute_frequency_rolloff(
+    freq,
+    spec,
+    roll_percent=0.85
+):
+
+    energy = spec ** 2
+    cumulative = np.cumsum(energy)
+    total = cumulative[-1]
+    threshold = total * roll_percent
+    idx = np.where(cumulative >= threshold)[0]
+    if len(idx)==0:
+        return None
+
+    return freq[idx[0]]
+
+def compute_frequency_spread(freq, spec):
+
+    centroid = compute_spectral_centroid(freq, spec, fmin=1)
+    if centroid is None:
+        return None
+    numerator = np.sum(spec * (freq-centroid)**2)
+    denominator = np.sum(spec)
+    if denominator==0:
+        return None
+    
+    return np.sqrt(numerator/denominator)
+
+def compute_band_energy(
+    freq,
+    spec,
+    low_limit,
+    high_limit
+):
+
+    mask = ((freq>=low_limit) & (freq<=high_limit))
+    if not np.any(mask):
+        return 0
+
+    energy = np.sum(spec[mask]**2)
+    total = np.sum(spec**2)
+
+    if total==0:
+        return 0
+
+    return (energy / total) * 100
+
+def classify_frequency_band(
+    low,
+    mid,
+    high
+):
+
+    values = {
+        "LOW":low,
+        "MID":mid,
+        "HIGH":high
+    }
+
+
+    return max(values, key=values.get)

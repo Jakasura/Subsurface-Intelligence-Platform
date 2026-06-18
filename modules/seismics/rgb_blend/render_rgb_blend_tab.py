@@ -25,8 +25,35 @@ def _init_state():
 
 def render_rgb_blend_tab():
 
+    # ==============================
+    # CHECK SEISMIC CUBE
+    # ==============================
+    st.subheader("🎨 RGB Blend Viewer")
+    cube = st.session_state.get("seismic_cube")
+
+    if cube is None:
+
+        st.info(
+            "📂 Please load seismic cube first to use RGB Blend"
+        )
+
+        st.markdown("""
+        ### Available after loading seismic cube:
+
+        • RGB Attribute Blending  
+        • Multi-volume Color Fusion  
+        • Spectral Visualization  
+        • Channel Combination (R / G / B)  
+        • 2D RGB Slice Viewer  
+        • 3D RGB Volume Viewer  
+
+        ---
+        """)
+
+        return
+
+
     _init_state()
-    st.markdown("## 🎨 RGB Blend Viewer")
 
     # ==============================
     # CHANNEL SELECTOR

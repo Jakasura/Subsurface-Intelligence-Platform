@@ -61,11 +61,108 @@ def get_curve_list(df):
     """
     return pd.DataFrame({"Mnemonic": df.columns.tolist()})
 
+def get_depth_series(df):
+    """
+    Always return the REAL depth vector.
+
+    Priority:
+    1. DEPTH column
+    2. DEPT column
+    3. MD column
+    4. TVD column
+    5. Depth-like index
+    6. Row number fallback
+    """
+
+    depth_candidates = [
+        "DEPTH",
+        "DEPT",
+        "MD",
+        "TVD",
+        "TVDSS"
+    ]
+
+    # --------------------------------------------------
+    # PRIORITY 1 → DEPTH COLUMN
+    # --------------------------------------------------
+    for col in depth_candidates:
+
+        if col in df.columns:
+
+            depth = pd.to_numeric(
+                df[col],
+                errors="coerce"
+            )
+
+            if depth.notna().sum() > 0:
+                return depth
+
+    # --------------------------------------------------
+    # PRIORITY 2 → DEPTH INDEX
+    # --------------------------------------------------
+    if (
+        df.index.name
+        and str(df.index.name).upper() in depth_candidates
+    ):
+
+        return pd.Series(
+            pd.to_numeric(
+                df.index,
+                errors="coerce"
+            ),
+            index=df.index
+        )
+
+    # --------------------------------------------------
+    # LAST RESORT
+    # --------------------------------------------------
+    return pd.Series(
+        np.arange(len(df)),
+        index=df.index
+    )
+
+def get_original_uploaded_df_bakcup(df_original):
+    """
+    Return ORIGINAL uploaded dataset only.
+    Never return calculated curves.
+    """
+
+    las_obj = get_meta("las")
+
+    if las_obj is not None:
+
+        return las_to_dataframe(
+            las_obj,
+            standardize=False
+        )
+
+    raw_df = get_meta("raw_df")
+
+    if raw_df is not None and not raw_df.empty:
+
+        return raw_df.copy()
+
+    return df_original.copy()
+
+def get_original_uploaded_df(df_original):
+    """
+    Return uploaded dataset exactly as stored in state.
+    Respect user curve renaming.
+    """
+
+    raw_df = get_meta("raw_df")
+
+    if raw_df is not None and not raw_df.empty:
+        return raw_df.copy()
+
+    return df_original.copy()
+
 def render_well_info_tab(
     well_info_data,
     curves_df,
-    df_log,
+    df_original,
 ):
+
     info = well_info_data if isinstance(well_info_data, dict) else {}
     las_obj = get_meta("las") 
     card_style = """
@@ -78,7 +175,7 @@ def render_well_info_tab(
         box-shadow: 2px 2px 5px rgba(0,0,0,0.2);
         margin-bottom: 10px;
     """
-
+    df_original = get_original_uploaded_df(df_original)
     # ======================================================
     # HEADER CARDS
     # ======================================================
@@ -116,23 +213,19 @@ def render_well_info_tab(
     # ======================================================
     st.markdown("### 📊 Well Log Statistics")
 
-    if df_log is None or df_log.empty:
+    if df_original is None or df_original.empty:
         st.info("No well log data available")
         return
 
-    if df_log.index.name is not None:
-        depth = pd.Index(df_log.index)
-    elif "DEPT" in df_log.columns:
-        depth = pd.Index(df_log["DEPT"])
-    else:
-        depth = pd.Index(range(len(df_log)))
+    depth = get_depth_series(df_original)
+    depth = depth.dropna()
 
     top_depth = depth.min()
     bottom_depth = depth.max()
     interval = bottom_depth - top_depth
 
     try:
-        sampling = pd.Series(depth).diff().median()
+        sampling = depth.diff().median()
     except Exception:
         sampling = np.nan
 
@@ -163,16 +256,16 @@ def render_well_info_tab(
     meta = curves_df.set_index("Mnemonic")[["Unit", "Description"]]
 
     # Gunakan depth source
-    depth_index = df_log.index if df_log.index.name is not None else pd.Index(range(len(df_log)))
+    depth_index = get_depth_series(df_original)
 
     # Hitung start & end valid depth tiap curve
     curve_ranges = []
 
-    for col in df_log.columns:
-        valid_mask = df_log[col].notna()
+    for col in df_original.columns:
+        valid_mask = df_original[col].notna()
 
         if valid_mask.any():
-            valid_depths = depth_index[valid_mask]
+            valid_depths = depth_index.loc[valid_mask]
             start_depth = valid_depths.min()
             end_depth = valid_depths.max()
         else:
@@ -189,13 +282,13 @@ def render_well_info_tab(
 
     # Statistik utama
     stats = pd.DataFrame({
-        "Min": df_log.min(numeric_only=True),
-        "Max": df_log.max(numeric_only=True),
-        "Mean": df_log.mean(numeric_only=True),
-        "Median": df_log.median(numeric_only=True),
-        "Std": df_log.std(numeric_only=True),
-        "Null": df_log.isna().sum(),
-        "Count": df_log.count()
+        "Min": df_original.min(numeric_only=True),
+        "Max": df_original.max(numeric_only=True),
+        "Mean": df_original.mean(numeric_only=True),
+        "Median": df_original.median(numeric_only=True),
+        "Std": df_original.std(numeric_only=True),
+        "Null": df_original.isna().sum(),
+        "Count": df_original.count()
     }).sort_index()
 
     # Gabungkan semua
@@ -223,26 +316,42 @@ def render_well_info_tab(
     ]
 
     st.dataframe(stats.round(3), use_container_width=True, height=400)
-   # ======================================================
-    # FULL LAS DATA
     # ======================================================
-    st.markdown("### Full LAS Data")
-    if las_obj  is not None:
-        df_las_full = las_to_dataframe(las_obj, standardize=False)
-        st.dataframe(df_las_full, use_container_width=True, height=500)
-    else:
-        st.info("No LAS file loaded")
+    # FULL WELL DATASET
+    # ======================================================
+    st.markdown("### Full Well Dataset")
 
+    df_las_full = get_original_uploaded_df(df_original)
+
+    if not df_las_full.empty:
+
+        st.dataframe(
+            df_las_full,
+            use_container_width=True,
+            height=500
+        )
+
+    else:
+
+        st.info("No well data loaded")
     # ======================================================
     # DATA COVERAGE REPORT
     # ======================================================
     with st.expander("📈 Data Coverage Report (Curve Completeness)", expanded=False):
 
-        if las_obj is not None and not df_log.empty:
+        if not df_original.empty:
+            df_las_full = get_original_uploaded_df(df_original)
 
-            df_las_full = las_to_dataframe(las_obj, standardize=False)
+            depth = get_depth_series(df_las_full)
 
-            total_depth = len(df_las_full)
+            valid_depth = depth.dropna()
+
+            if len(valid_depth) > 1:
+                sampling = valid_depth.diff().median()
+            else:
+                sampling = 1
+
+            total_depth = len(valid_depth)
 
             coverage = pd.DataFrame({
                 "Curve": df_las_full.columns,
@@ -286,9 +395,9 @@ def render_well_info_tab(
 
     with st.expander("🧭 Depth-wise Log Coverage Track", expanded=False):
 
-        if las_obj is not None and not df_log.empty:
+        if not df_original.empty:
 
-            df_las_full = las_to_dataframe(las_obj, standardize=False)
+            df_las_full = get_original_uploaded_df(df_original)
 
             # ======================================================
             # BRIGHT + CLEAN COLOR PALETTE (Petrel-like)
@@ -315,10 +424,12 @@ def render_well_info_tab(
             # ======================================================
             # BUILD MATRIX (IMPORTANT: start from 1)
             # ======================================================
-            matrix = np.zeros(df_las_full.shape)
+            plot_df = df_las_full.reset_index(drop=True)
 
-            for i, col in enumerate(df_las_full.columns):
-                mask = df_las_full[col].notna()
+            matrix = np.zeros(plot_df.shape)
+
+            for i, col in enumerate(plot_df.columns):
+                mask = plot_df[col].notna()
                 matrix[mask, i] = i + 1
 
             colorscale = [(0.0, "rgba(0,0,0,0)")]
@@ -327,12 +438,15 @@ def render_well_info_tab(
                 colorscale.append(
                     ((i + 1) / n_cols, colors[i % len(colors)])
                 )
-
+            depth = (
+                get_depth_series(df_las_full)
+                .reset_index(drop=True)
+            )
             fig = go.Figure(
                 data=go.Heatmap(
                     z=matrix,
-                    x=df_las_full.columns,
-                    y=df_las_full.index,
+                    x=plot_df.columns,
+                    y=depth,
                     colorscale=colorscale,
                     showscale=False,
                     zsmooth=False,

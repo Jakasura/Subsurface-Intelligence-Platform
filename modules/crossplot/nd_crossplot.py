@@ -1,29 +1,12 @@
+from modules.crossplot.crossplot_helpers import _get_curve_unit
 import numpy as np
 import plotly.graph_objects as go
 
-from utils.state_manager import _get_state
 
 
 # =========================================================
 # UNIT HELPERS
 # =========================================================
-def _get_curve_unit(curve_name):
-    """
-    Get curve unit safely from state manager.
-    """
-
-    state = _get_state()
-
-    unit_map = state["meta"].get("curve_unit_map", {})
-
-    return (
-        unit_map.get(curve_name)
-        or unit_map.get(curve_name.upper())
-        or unit_map.get(curve_name.lower())
-        or ""
-    )
-
-
 def _is_neutron_percent_unit(unit):
     """
     Detect neutron porosity unit requiring normalization.
@@ -109,7 +92,7 @@ def normalize_neutron_values(values, neutron_unit=None):
 # =========================================================
 # ND TEMPLATE
 # =========================================================
-def add_nd_template(
+def add_nd_template_backup_vv(
     fig,
     denfl=1.0,
     neutron_curve=None,
@@ -285,5 +268,184 @@ def add_nd_template(
             borderwidth=1,
             borderpad=4
         )
+
+    return fig
+
+
+def build_axis_label(curve_name):
+    unit = _get_curve_unit(curve_name)
+
+    if unit:
+        return f"{curve_name} ({unit})"
+
+    return curve_name
+
+# =========================================================
+# ND TEMPLATE
+# =========================================================
+def add_nd_template(
+    fig,
+    denfl=1.0,
+    neutron_curve=None,
+    neutron_data=None,
+    show_warning=True,
+    color_by=None,
+    colormap="Viridis"
+):
+    """
+    Add classic Neutron–Density template.
+
+    Standard:
+    ----------
+    - Display neutron porosity in PU (%)
+    - No conversion to v/v
+    - Compatible with LAS data stored in PU
+    - Keeps existing API and warning support
+    """
+
+    # =====================================================
+    # DETECT UNIT
+    # =====================================================
+    neutron_unit = None
+
+    if neutron_curve:
+        neutron_unit = _get_curve_unit(neutron_curve)
+
+    # =====================================================
+    # INFO MESSAGE
+    # =====================================================
+    info_text = "Using Neutron Porosity in PU (%)"
+
+    if neutron_unit:
+        info_text += f" | Unit: {neutron_unit}"
+
+    # =====================================================
+    # TEMPLATE CALCULATION DOMAIN
+    # INTERNAL EQUATIONS STILL USE FRACTIONAL POROSITY
+    # =====================================================
+    lsX_vv = np.arange(0.0, 0.55, 0.05)
+
+    ssCnlX_vv = [
+        np.roots([0.222, 1.021, 0.039 - p])[1]
+        for p in lsX_vv
+    ]
+
+    dolCnlX_vv = [
+        np.roots([1.40, 0.389, -0.01259 - p])[1]
+        for p in lsX_vv
+    ]
+
+    # =====================================================
+    # CONVERT TEMPLATE X AXIS TO PU (%)
+    # =====================================================
+    lsX = lsX_vv * 100.0
+
+    ssCnlX = np.asarray(ssCnlX_vv) * 100.0
+
+    dolCnlX = np.asarray(dolCnlX_vv) * 100.0
+
+    # =====================================================
+    # MATRIX DENSITIES
+    # =====================================================
+    densma_Ls = 2.71
+    densma_Ss = 2.65
+    densma_Dol = 2.87
+
+    # =====================================================
+    # DENSITY CALCULATIONS
+    # IMPORTANT:
+    # MUST USE FRACTIONAL POROSITY
+    # =====================================================
+    denLs = (
+        (denfl - densma_Ls) * lsX_vv
+        + densma_Ls
+    )
+
+    denSs = (
+        (denfl - densma_Ss) * lsX_vv
+        + densma_Ss
+    )
+
+    denDol = (
+        (denfl - densma_Dol) * lsX_vv
+        + densma_Dol
+    )
+
+    # =====================================================
+    # SANDSTONE
+    # =====================================================
+    fig.add_trace(
+        go.Scatter(
+            x=ssCnlX,
+            y=denSs,
+            mode="lines+markers",
+            name="Sandstone",
+            line=dict(
+                color="blue",
+                width=2
+            )
+        )
+    )
+
+    # =====================================================
+    # LIMESTONE
+    # =====================================================
+    fig.add_trace(
+        go.Scatter(
+            x=lsX,
+            y=denLs,
+            mode="lines+markers",
+            name="Limestone",
+            line=dict(
+                color="green",
+                width=2
+            )
+        )
+    )
+
+    # =====================================================
+    # DOLOMITE
+    # =====================================================
+    fig.add_trace(
+        go.Scatter(
+            x=dolCnlX,
+            y=denDol,
+            mode="lines+markers",
+            name="Dolomite",
+            line=dict(
+                color="red",
+                width=2
+            )
+        )
+    )
+
+    # =====================================================
+    # ND AXIS TITLE
+    # =====================================================
+    # fig.update_xaxes(
+    #     title="Neutron Porosity (PU)"
+    # )
+
+    # =====================================================
+    # OPTIONAL INFO ANNOTATION
+    # =====================================================
+    # if show_warning:
+
+    #     fig.add_annotation(
+    #         text=f"ℹ️ {info_text}",
+    #         xref="paper",
+    #         yref="paper",
+    #         x=0.01,
+    #         y=1.08,
+    #         showarrow=False,
+    #         font=dict(
+    #             size=11,
+    #             color="#22c55e"
+    #         ),
+    #         bgcolor="rgba(15,23,42,0.85)",
+    #         bordercolor="#22c55e",
+    #         borderwidth=1,
+    #         borderpad=4
+    #     )
 
     return fig

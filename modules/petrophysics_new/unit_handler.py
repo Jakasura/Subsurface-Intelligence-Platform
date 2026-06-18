@@ -620,9 +620,6 @@ def validate_rhob_range(values, unit, curve_name="RHOB"):
 # POROSITY QC
 # =========================================================
 def validate_porosity_range(values, unit, curve_name="PHI"):
-
-    import streamlit as st
-
     arr = np.asarray(values, dtype=float)
 
     finite = arr[np.isfinite(arr)]
@@ -652,7 +649,7 @@ def validate_porosity_range(values, unit, curve_name="PHI"):
     # =========================
     # %
     # =========================
-    elif unit == "%":
+    elif unit in ["%", "pu"]:
 
         if vmax <= 1.2:
             st.warning(
@@ -776,11 +773,9 @@ def resolve_porosity_scale(values, unit):
     if unit in ["pu", "p.u."]:
 
         if vmax <= 1.2:
-            return "pu_as_fraction"   # 0–1
-        elif vmax <= 50:
-            return "pu_as_percent"    # 0–100 style scaling
-        else:
-            return "invalid"
+            return "pu_as_fraction"
+
+        return "pu_as_percent"
 
     # -------------------------
     # DEFAULT
@@ -794,6 +789,12 @@ def convert_porosity(values, from_unit, to_unit="v/v"):
     to_unit = normalize_unit(to_unit)
 
     scale = resolve_porosity_scale(values, from_unit)
+
+    if scale == "invalid":
+        raise ValueError(
+            f"Invalid porosity scaling. "
+            f"Max PHI={np.nanmax(values):.2f}"
+        )
 
     # -------------------------
     # normalize → fraction

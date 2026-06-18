@@ -583,7 +583,22 @@ def render_porosity_tab():
                 st.session_state["phi_calculated"] = True
                 st.success(f"✅ {actual_col} calculated!")
 
-        depth = df[depth_col].values
+        if depth_col in df.columns:
+
+            depth = df[depth_col].values
+
+        elif (
+            df.index.name
+            and df.index.name.upper() == depth_col.upper()
+        ):
+
+            depth = df.index.values
+
+        else:
+
+            raise KeyError(
+                f"Depth column '{depth_col}' not found"
+            )
 
         if phi is None:
             st.warning("PHI not available")

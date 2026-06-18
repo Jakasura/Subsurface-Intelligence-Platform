@@ -152,7 +152,7 @@ def render_trajectory_intelligence(df_trajectory):
     # ======================================================
     # TAB 4 — QAQC
     # ======================================================
-    with tabs[4]:
+    with tabs[3]:
         if not _trajectory_has_data(df_trajectory):
             st.info("📂 Please upload trajectory data first to access QAQC")
             st.markdown("""

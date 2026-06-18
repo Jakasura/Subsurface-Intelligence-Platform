@@ -165,6 +165,20 @@ def render_sw_tab():
             "v/v"
         )
 
+        phi_std = np.asarray(phi_std, dtype=float)
+
+        phi_max = np.nanmax(phi_std)
+
+        if phi_max > 1.0 and phi_unit in ["pu", "%"]:
+
+            st.warning(
+                f"⚠️ Porosity appears unscaled "
+                f"(max={phi_max:.2f}). "
+                f"Auto converting to fraction."
+            )
+
+            phi_std = phi_std / 100.0
+
         # =========================================
         # POROSITY UNIT SANITY CHECK
         # =========================================
@@ -424,7 +438,7 @@ def render_sw_tab():
                 sw=sw,
                 rt=rt_std,
                 phi=phi_std,
-                vsh=df[vsh_col] if "vsh_col" in locals() else None,
+                vsh=df[vsh_col] if vsh_col and vsh_col in df.columns else None,
                 rw=rw,
                 method=sw_method
             )

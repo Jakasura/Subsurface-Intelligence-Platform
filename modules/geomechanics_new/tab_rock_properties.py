@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
-from utils.state_manager import get_masked_df, add_column, set_result, get_grouped_curve_options_geomech
+from utils.state_manager import get_masked_df, add_column, set_result, get_grouped_curve_options_geomech, get_meta
 from .geomech_core import calculate_dynamic_elastic, dynamic_to_static_young, rhob_to_kgm3
 from .geomech_core import ucs_horsrud, ucs_mcnally, ucs_bradford
 
@@ -28,10 +28,10 @@ def render_rock_properties():
 
     depth_unit = st.selectbox("Depth Unit", ["m", "ft"], key="rp_depth_unit")
 
-    if "DEPTH" in df.columns:
-        depth_col = "DEPTH"
-    else:
-        from modules.geomechanics_new.helpers import detect_depth_column
+    depth_col = get_meta("depth_column")
+
+    if depth_col not in df.columns:
+        from utils.state_manager import detect_depth_column
         depth_col = detect_depth_column(df)
 
     depth_raw = df[depth_col].astype(float).values
