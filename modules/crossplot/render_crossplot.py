@@ -174,8 +174,28 @@ def render_crossplot_tab():
                 key="crossplot_y"
             )
                 
+            # color_by = st.selectbox("Color By", ["None"] + options, key="color_by")
+            # colormap_2d = "Viridis"
+            # if color_by != "None":
+            #     colormap_2d = st.selectbox(
+            #         "Colormap",
+            #         [
+            #             "Viridis",
+            #             "Plasma",
+            #             "Cividis",
+            #             "Turbo",
+            #             "Jet",
+            #             "Rainbow",
+            #             "Inferno",
+            #             "Magma"
+            #         ],
+            #         key="crossplot_colormap"
+            #     )
+
             color_by = st.selectbox("Color By", ["None"] + options, key="color_by")
             colormap_2d = "Viridis"
+            color_range_2d = None
+
             if color_by != "None":
                 colormap_2d = st.selectbox(
                     "Colormap",
@@ -191,6 +211,21 @@ def render_crossplot_tab():
                     ],
                     key="crossplot_colormap"
                 )
+
+                with st.expander("🎨 Color Range"):
+                    c1, c2 = st.columns(2)
+                    with c1:
+                        color_min = st.number_input(
+                            "Color Min",
+                            value=float(df[color_by].min())
+                        )
+                    with c2:
+                        color_max = st.number_input(
+                            "Color Max",
+                            value=float(df[color_by].max())
+                        )
+
+                    color_range_2d = (color_min, color_max)
 
             # ================= GRID SETTINGS =================
             # with st.expander("🧮 Grid Settings"):
@@ -398,9 +433,9 @@ def render_crossplot_tab():
                         sw_lines=sw_lines,
                         color_by=None if color_by == "None" else color_by,
                         colormap=colormap_2d,
+                        color_range=color_range_2d,
                         x_range=x_range,
                         y_range=y_range,
-                        # title=f"Pickett: {y_axis} vs {x_axis}",
                     )
 
 
@@ -418,6 +453,7 @@ def render_crossplot_tab():
                         vpvs_col="VPVS",
                         color_by=None if color_by == "None" else color_by,
                         colormap=colormap_2d,
+                        color_range=color_range_2d,
                         x_range=x_range,
                         y_range=y_range,
                         show_grid=show_grid,
@@ -440,6 +476,7 @@ def render_crossplot_tab():
                         lambda_rho_col="LAMBDA_RHO",
                         color_by=None if color_by == "None" else color_by,
                         colormap=colormap_2d,
+                        color_range=color_range_2d,
                         x_range=x_range,
                         y_range=y_range,
                         show_grid=show_grid,
@@ -451,24 +488,6 @@ def render_crossplot_tab():
                 # ================= DEFAULT =================
                 else:
                     df_plot = df.copy()
-
-                    # =========================================
-                    # ND NORMALIZATION
-                    # =========================================
-                    # if template == "Neutron–Density":
-
-                    #     neutron_unit = _get_curve_unit(x_axis)
-
-                    #     normalized_x, was_normalized, reason = (
-                    #         normalize_neutron_values(
-                    #             df_plot[x_axis],
-                    #             neutron_unit
-                    #         )
-                    #     )
-
-                    #     # IMPORTANT:
-                    #     # replace scatter x-axis data
-                    #     df_plot[x_axis] = normalized_x
 
                     # =========================================
                     # CREATE CROSSPLOT
@@ -486,6 +505,7 @@ def render_crossplot_tab():
                         title=plot_title,
                         color=None if color_by == "None" else color_by,
                         colormap=colormap_2d,
+                        color_range=color_range_2d,
                         config=st.session_state.get("config"),
                         x_scale=x_scale,
                         y_scale=y_scale,

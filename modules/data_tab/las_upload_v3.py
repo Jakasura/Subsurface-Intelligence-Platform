@@ -181,6 +181,21 @@ def clean_well_info_value(value, fallback="-"):
 
     return value
 
+def apply_curve_selection(df, curve_editor_df):
+
+    selected_curves = curve_editor_df.loc[
+        curve_editor_df["Include"] == True,
+        "Original Curve"
+    ].tolist()
+
+    # pastikan curve ada
+    selected_curves = [
+        c for c in selected_curves
+        if c in df.columns
+    ]
+
+    return df[selected_curves].copy()
+
 def render_las_upload():
 
     tab_las, tab_excel = st.tabs(
@@ -255,7 +270,6 @@ def render_las_upload():
                     # ==========================================
                     # WELL INFO EDITOR
                     # ==========================================
-
                     st.markdown("### Well Metadata")
 
                     col1, col2, col3 = st.columns(3)
@@ -364,7 +378,6 @@ def render_las_upload():
                     # ==========================================
                     # CURVE METADATA EDITOR
                     # ==========================================
-
                     st.markdown(
                         "### Curve Metadata Editor"
                     )
@@ -377,6 +390,12 @@ def render_las_upload():
                         ]
                     ].copy()
 
+                    curve_editor_df.insert(
+                        0,
+                        "Include",
+                        True
+                    )
+
                     edited_curve_df = st.data_editor(
                         curve_editor_df,
                         use_container_width=True,
@@ -388,7 +407,6 @@ def render_las_upload():
                     # ==========================================
                     # DATA PREVIEW
                     # ==========================================
-
                     with st.expander(
                         "👁 Data Preview",
                         expanded=False
@@ -402,7 +420,6 @@ def render_las_upload():
                     # ==========================================
                     # CURVE SUMMARY
                     # ==========================================
-
                     with st.expander(
                         "📊 LAS Curves Summary",
                         expanded=False
@@ -421,7 +438,6 @@ def render_las_upload():
                     # ==========================================
                     # LOAD BUTTON
                     # ==========================================
-
                     if st.button(
                         "📥 Upload To Project",
                         type="primary",
@@ -440,7 +456,6 @@ def render_las_upload():
                         # ======================================
                         # RENAME CURVES IN DATAFRAME
                         # ======================================
-
                         new_names = (
                             edited_curve_df["Mnemonic"]
                             .astype(str)
@@ -489,6 +504,29 @@ def render_las_upload():
                                 columns=rename_map
                             )
 
+                        # ======================================
+                        # REMOVE UNUSED CURVES
+                        # ======================================
+                        selected_curve_names = (
+                            edited_curve_df.loc[
+                                edited_curve_df["Include"] == True,
+                                "Mnemonic"
+                            ]
+                            .tolist()
+                        )
+
+                        # tambahkan DEPTH selalu
+                        if "DEPTH" in df_full.columns:
+                            selected_curve_names.append("DEPTH")
+
+
+                        df_full = df_full[
+                            [
+                                c for c in selected_curve_names
+                                if c in df_full.columns
+                            ]
+                        ].copy()
+
                         curve_unit_map = {
 
                             row["Mnemonic"].strip().upper():
@@ -501,17 +539,25 @@ def render_las_upload():
 
                         curves_df_final = pd.DataFrame({
 
-                            "Mnemonic":
-                                edited_curve_df["Mnemonic"],
+                        "Mnemonic":
+                            edited_curve_df.loc[
+                                edited_curve_df["Include"],
+                                "Mnemonic"
+                            ],
 
-                            "Unit":
-                                edited_curve_df["Unit"],
+                        "Unit":
+                            edited_curve_df.loc[
+                                edited_curve_df["Include"],
+                                "Unit"
+                            ],
 
-                            "Description":
-                                edited_curve_df["Description"]
+                        "Description":
+                            edited_curve_df.loc[
+                                edited_curve_df["Include"],
+                                "Description"
+                            ]
 
                         })
-
                         well_info_data = {
 
                             "Well Name":
@@ -743,6 +789,7 @@ def render_las_upload():
                 )
 
                 curve_editor_df = pd.DataFrame({
+                    "Include":True,
                     "Original Curve": df.columns,
                     "Curve": df.columns,
                     "Unit": [
@@ -838,6 +885,24 @@ def render_las_upload():
                             columns=rename_map
                         )
 
+                    # ==================================
+                    # REMOVE UNUSED CURVES
+                    # ==================================
+                    selected_curve_names = (
+                        edited_curve_df.loc[
+                            edited_curve_df["Include"] == True,
+                            "Original Curve"
+                        ]
+                        .tolist()
+                    )
+
+                    df = df[
+                        [
+                            c for c in selected_curve_names
+                            if c in df.columns
+                        ]
+                    ].copy()
+
                     curve_unit_map_final = dict(
                         zip(
                             edited_curve_df["Curve"],
@@ -846,12 +911,25 @@ def render_las_upload():
                     )
 
                     curves_df = pd.DataFrame({
-                        "Mnemonic":
-                            edited_curve_df["Curve"],
-                        "Unit":
-                            edited_curve_df["Unit"],
-                        "Description":
-                            edited_curve_df["Description"]
+
+                    "Mnemonic":
+                        edited_curve_df.loc[
+                            edited_curve_df["Include"],
+                            "Curve"
+                        ],
+
+                    "Unit":
+                        edited_curve_df.loc[
+                            edited_curve_df["Include"],
+                            "Unit"
+                        ],
+
+                    "Description":
+                        edited_curve_df.loc[
+                            edited_curve_df["Include"],
+                            "Description"
+                        ]
+
                     })
 
                     well_info_data = {

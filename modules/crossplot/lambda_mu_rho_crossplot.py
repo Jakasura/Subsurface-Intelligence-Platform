@@ -1,5 +1,4 @@
-from modules.crossplot.crossplot_helpers import build_colorbar, prepare_crossplot_df
-from modules.crossplot.crossplot_helpers import _get_curve_unit, _get_curve
+from modules.crossplot.crossplot_helpers import build_colorbar, prepare_crossplot_df, _get_curve_unit, _get_curve
 import numpy as np
 import plotly.graph_objects as go
 
@@ -19,14 +18,8 @@ def lambda_mu_rho_crossplot(
     regression=False,
     regression_type="Linear",
     poly_order=2,
+    color_range=None,
 ):
-    """
-    Crossplot LambdaRho vs MuRho
-
-    Requires curves already available in dataframe:
-        MU_RHO
-        LAMBDA_RHO
-    """
 
     df = df.copy()
 
@@ -64,6 +57,12 @@ def lambda_mu_rho_crossplot(
             opacity=0.75,
             colorbar=build_colorbar(color_by)
         )
+
+
+        if color_range:
+
+            marker_dict["cmin"] = color_range[0]
+            marker_dict["cmax"] = color_range[1]
     else:
         marker_dict = dict(
             size=6,

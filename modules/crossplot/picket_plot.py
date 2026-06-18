@@ -5,8 +5,7 @@ import plotly.graph_objects as go
 
 from utils.state_manager import _get_state
 from modules.crossplot.hover_function import build_crossplot_hover
-from modules.crossplot.crossplot_helpers import _get_curve_unit
-from modules.crossplot.crossplot_helpers import build_colorbar
+from modules.crossplot.crossplot_helpers import _get_curve_unit, prepare_crossplot_df, build_colorbar
 
 def create_picket_plot(
     df,
@@ -24,36 +23,12 @@ def create_picket_plot(
     x_scale="log",
     y_scale="log",
     color_by=None,
-    colormap="colormap"
+    colormap="Viridis",
+    color_range=None
 ):
-    """
-    Create a Pickett plot (Porosity vs Resistivity) with log-log scales and Sw lines.
-
-    Parameters:
-    - df: pandas DataFrame with log curves
-    - porosity_col: column name for porosity (Y-axis)
-    - rt_col: column name for resistivity (X-axis)
-    - rw: Formation water resistivity (ohm·m)
-    - m: Cementation exponent
-    - n: Saturation exponent
-    - sw_lines: list of water saturation values to plot (0-1)
-    - x_range, y_range: optional axis ranges
-    - show_grid: boolean to show grid
-    - title: plot title
-    - x_scale, y_scale: "linear" or "log"
-    - color_by: column name for coloring points
-    - colormap: plotly colorscale
-
-    Returns:
-    - fig: Plotly figure
-    """
-
     x = df[rt_col]
     y = df[porosity_col]
-
     fig = go.Figure()
-
-    from modules.crossplot.crossplot_helpers import prepare_crossplot_df
 
     df_plot = prepare_crossplot_df(
         df,
@@ -80,6 +55,12 @@ def create_picket_plot(
             opacity=0.7,
             colorbar=build_colorbar(color_by)
         )
+
+
+        if color_range:
+
+            marker_dict["cmin"] = color_range[0]
+            marker_dict["cmax"] = color_range[1]
     else:
         marker_dict = dict(color='blue', size=6, opacity=0.7)
 

@@ -1,9 +1,7 @@
-from modules.crossplot.crossplot_helpers import build_colorbar, prepare_crossplot_df
 import numpy as np
 import plotly.graph_objects as go
-from utils.state_manager import _get_state
 from .hover_function import build_crossplot_hover
-from modules.crossplot.crossplot_helpers import _get_curve_unit, _get_curve
+from modules.crossplot.crossplot_helpers import _get_curve_unit, _get_curve, build_colorbar, prepare_crossplot_df
 
 def ai_vpvs_crossplot(
     df,
@@ -19,17 +17,10 @@ def ai_vpvs_crossplot(
     regression=False,
     regression_type="Linear",
     poly_order=2,
+    color_range=None,
 ):
-    """
-    Crossplot AI vs VPVS
-
-    Requires curves already available in dataframe:
-        AI
-        VPVS
-    """
 
     df = df.copy()
-
     x = _get_curve(df, vpvs_col)
     y = _get_curve(df, ai_col)
 
@@ -65,6 +56,12 @@ def ai_vpvs_crossplot(
             opacity=0.7,
             colorbar=build_colorbar(color_by)
         )
+
+
+        if color_range:
+
+            marker_dict["cmin"] = color_range[0]
+            marker_dict["cmax"] = color_range[1]
     else:
         marker_dict = dict(
             size=6,

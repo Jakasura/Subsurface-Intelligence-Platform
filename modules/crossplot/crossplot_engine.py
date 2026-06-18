@@ -1,4 +1,4 @@
-from modules.crossplot.crossplot_helpers import build_colorbar
+from modules.crossplot.crossplot_helpers import build_colorbar, _get_curve_unit
 import plotly.graph_objects as go
 import pandas as pd
 import numpy as np
@@ -52,6 +52,7 @@ def create_crossplot(
     regression=False,
     regression_type="Linear",
     poly_order=2,
+    color_range=None,
 ):
     same_curve = x == y
 
@@ -125,13 +126,19 @@ def create_crossplot(
 
     else:
 
-        scatter_kwargs["marker"] = dict(
+        marker_dict = dict(
             size=6,
             color=df_plot[color],
             colorscale=colormap,
             showscale=True,
-            colorbar=build_colorbar(color)
+            colorbar=build_colorbar(color),
         )
+
+        if color_range:
+            marker_dict["cmin"] = color_range[0]
+            marker_dict["cmax"] = color_range[1]
+        scatter_kwargs["marker"] = marker_dict
+        
     fig.add_trace(go.Scatter(
         **scatter_kwargs,
         customdata=customdata,
@@ -825,12 +832,24 @@ def create_3d_crossplot(
     # MARKER
     # =========================
     if color_series is not None:
+        color_unit = _get_curve_unit(color)
+
+        color_title = (
+            f"{color} ({color_unit})"
+            if color_unit
+            else color
+        )
+
         marker = dict(
             size=point_size,
             color=color_series,
             colorscale=colormap,
             opacity=opacity,
-            colorbar=dict(title=color),
+
+            colorbar=dict(
+                title=color_title
+            ),
+
             cmin=color_range[0] if color_range else None,
             cmax=color_range[1] if color_range else None
         )
@@ -869,15 +888,18 @@ def create_3d_crossplot(
             type="log" if x_scale == "log" else "linear",
             range=_log_range(x_range) if x_scale == "log" else x_range
         ),
+
         yaxis=dict(
             title=y,
             type="log" if y_scale == "log" else "linear",
             range=_log_range(y_range) if y_scale == "log" else y_range
         ),
+
         zaxis=dict(
             title=z,
             type="log" if z_scale == "log" else "linear",
-            range=_log_range(z_range) if z_scale == "log" else z_range
+            range=_log_range(z_range) if z_scale == "log" else z_range,
+            autorange="reversed"   # 🔥 DEPTH convention
         )
     )
 
