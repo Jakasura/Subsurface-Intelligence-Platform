@@ -255,9 +255,16 @@ def interactive_3d_geobody_viewer(
             x = crosslines[xl_idx]
             y = inlines[il_idx]
             z = times[t_idx]
-
+            st.info(f"Total geobody voxels = {len(x):,}")
             if mode == "Fast (Scatter)":
-                max_points = st.slider("Max Points", 10000, 200000, 50000)
+                total_voxels = len(x)
+                max_points = st.slider(
+                    "Max Points",
+                    100,
+                    total_voxels,
+                    min(5000, total_voxels),
+                    key=f"{key_prefix}_geobody_fast_point"
+                )
                 geobody_color = st.color_picker(
                     "Geobody Color",
                     value="#00FF00",
@@ -276,7 +283,14 @@ def interactive_3d_geobody_viewer(
                 ))
 
             else:
-                max_points = st.slider("Max Voxels", 50000, 500000, 200000)
+                total_voxels = len(x)
+                max_points = st.slider(
+                    "Max Voxels",
+                    100,
+                    total_voxels,
+                    min(5000, total_voxels),
+                    key=f"{key_prefix}_geobody_voxels"
+                )
                 geobody_color = st.color_picker(
                     "Geobody Color",
                     value="#00FF00",
