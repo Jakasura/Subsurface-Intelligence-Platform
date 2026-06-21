@@ -1,4 +1,5 @@
 from pathlib import Path
+import gdown
 
 import numpy as np
 import torch
@@ -72,12 +73,59 @@ def get_device():
 # MODEL
 # =====================================================
 
+MODEL_FILE_ID = (
+    "16Z79CgArTb7VR1Uz6G3V0Serav9SdOvK"
+)
+
+
 def get_model_path():
 
     return (
         Path(__file__).parent /
         MODEL_NAME
     )
+
+
+def download_model_if_needed():
+
+    model_path = get_model_path()
+
+    if model_path.exists():
+
+        return model_path
+
+    url = (
+        f"https://drive.google.com/uc?id="
+        f"{MODEL_FILE_ID}"
+    )
+
+    print(
+        "\nDownloading RGT model "
+        "(first run only)...\n"
+    )
+
+    try:
+
+        gdown.download(
+            url,
+            str(model_path),
+            quiet=False,
+            fuzzy=True
+        )
+
+    except Exception as e:
+
+        raise RuntimeError(
+            f"Failed downloading model:\n{e}"
+        )
+
+    if not model_path.exists():
+
+        raise FileNotFoundError(
+            f"Model download failed:\n{model_path}"
+        )
+
+    return model_path
 
 
 def load_rgt_model():
@@ -92,13 +140,7 @@ def load_rgt_model():
             _DEVICE_CACHE
         )
 
-    model_path = get_model_path()
-
-    if not model_path.exists():
-
-        raise FileNotFoundError(
-            f"RGT model not found:\n{model_path}"
-        )
+    model_path = download_model_if_needed()
 
     device = get_device()
 
@@ -116,8 +158,10 @@ def load_rgt_model():
     _MODEL_CACHE = model
     _DEVICE_CACHE = device
 
-    return model, device
-
+    return (
+        _MODEL_CACHE,
+        _DEVICE_CACHE
+    )
 
 # =====================================================
 # REQUIREMENTS

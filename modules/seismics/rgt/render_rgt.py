@@ -11,7 +11,6 @@ from .rgt_horizon import extract_rgt_horizons
 from .rgt_visualization import render_rgt_viewer
 from utils.render_cards import render_cards
 
-MODEL_NAME = "RGT-Est_CIG-Benchmark.pt"
 ULTRA_INFER_SHAPE      = (400,512,512)
 HIGH_INFER_SHAPE       = (320,384,384)
 MEDIUM_INFER_SHAPE     = (192,256,256)
