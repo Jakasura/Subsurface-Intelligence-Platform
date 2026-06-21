@@ -7,21 +7,265 @@ from pathlib import Path
 from io import BytesIO, StringIO
 import segyio
 import numpy as np
+import os
 
 
 from utils.state_manager import load_las_to_state
 from utils.render_cards import render_cards
+from .horizon_upload import (
+    load_horizon_file,
+    detect_horizon_dimension,
+    DEFAULT_HORIZON_COLORS
+)
 
-# reuse existing loaders
-from .las_upload_v2 import (
+from .well_uploader import (
     read_las_with_fallback,
-    get_well_value
+    get_well_value,
+    detect_depth_column,
+    read_table_file,
+    parse_excel_headers,
+    build_curves_from_dataframe,
+    clean_well_info_value,
+    replace_null_values,
+    build_curve_summary_from_editor
 )
 
-from .traj_upload_v2 import (
-    load_trajectory_data
-)
+from .traj_upload_v2 import load_trajectory_data
 
+def load_well_preview(path):
+
+    ext = Path(path).suffix.lower()
+
+    # ==========================
+    # LAS
+    # ==========================
+    if ext == ".las":
+
+        with open(path, "rb") as f:
+            raw = f.read()
+
+        buf = BytesIO(raw)
+        buf.name = Path(path).name
+
+        las, used_encoding = (read_las_with_fallback(buf))
+        df = las.df().reset_index(drop=False)
+        df = replace_null_values(df)
+
+        if len(df.columns):
+            df.rename(
+                columns={
+                    df.columns[0]: "DEPTH"
+                },
+                inplace=True
+            )
+
+        df = (
+            df.loc[
+                :,
+                ~df.columns.duplicated()
+            ]
+            .copy()
+        )
+        curves_df = pd.DataFrame([
+            {
+                "Mnemonic": c.mnemonic,
+                "Unit": c.unit,
+                "Description": c.descr
+            }
+            for c in las.curves
+        ])
+
+        metadata = {
+            "Well Name":get_well_value(las, "WELL"),
+            "Company":get_well_value(las,"COMP"),
+            "Field":get_well_value(las, "FLD"),
+            "Location":get_well_value(las, "LOC"),
+            "Country":get_well_value(las, "CTRY"),
+            "Latitude":get_well_value(las, "LATI"),
+            "Longitude":get_well_value(las, "LONG")
+        }
+        return (
+            df,
+            curves_df,
+            metadata,
+            las,
+            used_encoding
+        )
+
+    # ==========================
+    # CSV / XLSX
+    # ==========================
+    with open(path, "rb") as f:
+        raw = BytesIO(f.read())
+    raw.name = Path(path).name
+    df = read_table_file(raw)
+
+    (
+        df,
+        curve_unit_map,
+        curve_desc_map
+    ) = parse_excel_headers(df)
+
+    curves_df = build_curves_from_dataframe(
+        df,
+        curve_unit_map,
+        curve_desc_map
+    )
+
+    metadata = {
+        "Well Name":
+            Path(path).stem,
+        "Company":"",
+        "Field":"",
+        "Location":"",
+        "Country":"",
+        "Latitude":"",
+        "Longitude":""
+    }
+
+    return (
+        df,
+        curves_df,
+        metadata,
+        None,
+        "excel"
+    )
+
+def load_project_well_to_state(
+    path,
+    edited_curve_df,
+    metadata
+):
+    ext = Path(path).suffix.lower()
+    if ext == ".las":
+        with open(path,"rb") as f:
+            raw = f.read()
+        buf = BytesIO(raw)
+        buf.name = Path(path).name
+        las, encoding = read_las_with_fallback(buf)
+        df = las.df().reset_index(drop=False)
+        df = replace_null_values(df)
+        if len(df.columns):
+            df.rename(
+                columns={
+                    df.columns[0]:"DEPTH"
+                },
+                inplace=True
+            )
+        df = df.loc[
+            :,
+            ~df.columns.duplicated()
+        ].copy()
+    else:
+        with open(path,"rb") as f:
+            raw = BytesIO(f.read())
+        raw.name = Path(path).name
+        df = read_table_file(raw)
+        df = replace_null_values(df)
+        df, unit_map, desc_map = parse_excel_headers(df)
+        las = None
+        encoding="excel"
+
+    rename_map={}
+    for _,row in edited_curve_df.iterrows():
+        old=row["Original Curve"]
+        new=row["Curve"]
+
+        if (old != new and old in df.columns):
+            rename_map[old]=new
+
+    if rename_map:
+        df=df.rename(columns=rename_map)
+
+    depth_col = detect_depth_column(df)
+
+    if depth_col and depth_col != "DEPTH":
+        df = df.rename(
+            columns={
+                depth_col: "DEPTH"
+            }
+        )
+
+    # remove duplicate columns
+    df = df.loc[:, ~df.columns.duplicated()].copy()
+
+    keep_curves = (
+        edited_curve_df.loc[
+            edited_curve_df["Include"],
+            "Curve"
+        ]
+        .tolist()
+    )
+
+    # DEPTH wajib ikut
+    if "DEPTH" not in keep_curves:
+        keep_curves.insert(0, "DEPTH")
+
+    df=df[
+        [
+            c for c in keep_curves
+            if c in df.columns
+        ]
+    ].copy()
+
+    if "DEPTH" in df.columns:
+        df = df.loc[:, ~df.columns.duplicated()].copy()
+        df["DEPTH"] = pd.to_numeric(
+            df["DEPTH"],
+            errors="coerce"
+        )
+        df = df.dropna(subset=["DEPTH"])
+        df = df.sort_values("DEPTH")
+        df = df.set_index(
+            "DEPTH",
+            drop=False
+        )
+
+    curve_unit_map={}
+    for _,row in edited_curve_df.iterrows():
+        curve_unit_map[
+            str(row["Curve"]).upper()
+        ] = row["Unit"]
+
+    curves_final=pd.DataFrame({
+        "Mnemonic":
+            edited_curve_df.loc[
+                edited_curve_df["Include"],
+                "Curve"
+            ],
+
+        "Unit":
+            edited_curve_df.loc[
+                edited_curve_df["Include"],
+                "Unit"
+            ],
+
+        "Description":
+            edited_curve_df.loc[
+                edited_curve_df["Include"],
+                "Description"
+            ]
+
+    })
+
+    # =====================================================
+    # STATE
+    # =====================================================
+
+    load_las_to_state(
+        df=df,
+        las_obj=las,
+        file_name=Path(path).name,
+        encoding=encoding,
+        well_info=metadata,
+        curves_df=curves_final,
+        depth_col="DEPTH",
+        source="project_folder",
+        curve_unit_map=curve_unit_map
+    )
+
+
+    return df, curves_final
 
 def _load_las_from_path(path):
 
@@ -35,6 +279,7 @@ def _load_las_from_path(path):
     uploaded_like.name = Path(path).name
     las, used_encoding = read_las_with_fallback(uploaded_like)
     df_full = las.df().reset_index(drop=False)
+    df_full = replace_null_values(df_full)
 
     # ensure depth column name
     if len(df_full.columns) > 0:
@@ -122,16 +367,185 @@ def render_file_selector(scan_result):
         return
 
     col1, col2 = st.columns(2)
-
     # =====================
-    # LAS
+    # Well
     # =====================
-    las_files = df[df.type == "las"]
-    with col1.expander("🪵 LAS Files", expanded=True):
-        selected_las = st.radio(
-            "Choose LAS",
-            ["None"] + las_files.file.tolist()
+    well_files = df[df.type=="well"]
+    with col1.expander("🛢️ Well Data", expanded=True):
+        selected_well = st.radio(
+            "Choose Well",
+            ["None"] + well_files.file.tolist(),
+            key="project_well_selector"
         )
+        preview_df = pd.DataFrame()
+
+        curves_df = pd.DataFrame(
+            columns=[
+                "Mnemonic",
+                "Unit",
+                "Description"
+            ]
+        )
+        metadata = {
+            "Well Name": "",
+            "Company": "",
+            "Field": "",
+            "Location": "",
+            "Country": "",
+            "Latitude": "",
+            "Longitude": ""
+        }
+
+        selected_path = None
+        encoding = None
+
+        if selected_well != "None":
+            selected_path = (
+                well_files[
+                    well_files.file == selected_well
+                ]
+                .path
+                .values[0]
+            )
+            (
+                preview_df,
+                curves_df,
+                metadata,
+                las_obj,
+                encoding
+            ) = load_well_preview(selected_path)
+
+        st.markdown("### Well Metadata")
+
+        meta_col1, meta_col2, meta_col3 = st.columns(3)
+        with meta_col1:
+            well_name = st.text_input(
+                "Well Name",
+                value=metadata.get("Well Name", ""),
+                key=f"well_name_{selected_well}"
+            )
+
+        with meta_col2:
+            company = st.text_input(
+                "Company",
+                value=metadata.get("Company", ""),
+                key=f"company_{selected_well}"
+            )
+
+        with meta_col3:
+            field = st.text_input(
+                "Field",
+                value=metadata.get("Field",""),
+                key=f"field_{selected_well}"
+            )
+
+        col4,col5 = st.columns(2)
+        with col4:
+            latitude = st.text_input(
+                "Latitude",
+                value=metadata.get("Latitude", ""),
+                key=f"lat_{selected_well}"
+            )
+
+        with col5:
+            longitude = st.text_input(
+                "Longitude",
+                value=metadata.get("Longitude", ""),
+                key=f"lon_{selected_well}"
+            )
+
+        location = st.text_input(
+            "Location",
+            value=metadata.get("Location", ""),
+            key=f"loc_{selected_well}"
+        )
+
+        country = st.text_input(
+            "Country",
+            value=metadata.get("Country", ""),
+            key=f"country_{selected_well}"
+        )
+
+        # if not curves_df.empty:
+        #     curve_editor_df = pd.DataFrame({
+        #         "Include":True,
+        #         "Original Curve":curves_df["Mnemonic"],
+        #         "Curve":curves_df["Mnemonic"],
+        #         "Unit":curves_df["Unit"].fillna(""),
+        #         "Description":curves_df["Description"].fillna("")
+        #     })
+
+        #     edited_curve_df = st.data_editor(
+        #         curve_editor_df,
+        #         column_config={"Original Curve": st.column_config.TextColumn(disabled=True)
+        #         },
+        #         use_container_width=True,
+        #         hide_index=True,
+        #         num_rows="fixed",
+        #         key=f"curve_editor_{selected_well}"
+        #     )
+
+        #     curve_summary_df = build_curve_summary_from_editor(preview_df, edited_curve_df)
+
+        # else:
+        #     edited_curve_df = pd.DataFrame()
+
+        curve_summary_df = pd.DataFrame()
+        edited_curve_df = pd.DataFrame()
+
+        if not curves_df.empty:
+
+            curve_editor_df = pd.DataFrame({
+                "Include": True,
+                "Original Curve": curves_df["Mnemonic"],
+                "Curve": curves_df["Mnemonic"],
+                "Unit": curves_df["Unit"].fillna(""),
+                "Description": curves_df["Description"].fillna("")
+            })
+
+            edited_curve_df = st.data_editor(
+                curve_editor_df,
+                column_config={
+                    "Original Curve":
+                        st.column_config.TextColumn(
+                            disabled=True
+                        )
+                },
+                use_container_width=True,
+                hide_index=True,
+                num_rows="fixed",
+                key=f"curve_editor_{selected_well}"
+            )
+
+            curve_summary_df = build_curve_summary_from_editor(
+                preview_df,
+                edited_curve_df
+            )
+        with st.expander("👁 Data Preview"):
+            if not preview_df.empty:
+                st.dataframe(preview_df.head(100), use_container_width=True)
+            else:
+                st.info("Select well file first")
+
+        with st.expander("📊 Curve Summary"):
+            if not curve_summary_df.empty:
+                st.dataframe(curve_summary_df, use_container_width=True)
+            else:
+                st.info("No curve summary available")
+
+        st.session_state["project_well_config"] = {
+            "path":selected_path,
+            "encoding":encoding,
+            "metadata": {
+                "Well Name":well_name,
+                "Company":company,
+                "Field":field,
+                "Location":location,
+                "Country":country,
+                "Latitude":latitude,
+                "Longitude":longitude
+            }, 
+            "curve_editor": edited_curve_df}
 
     # =====================
     # Trajectory
@@ -203,6 +617,60 @@ def render_file_selector(scan_result):
             horizon_files.file.tolist()
         )
 
+        if selected_horizon:
+
+            st.markdown("### Horizon Settings")
+            horizon_config = {}
+            for i, hfile in enumerate(
+                selected_horizon
+            ):
+
+                default_name = (
+                    Path(hfile).stem
+                )
+
+                col_a, col_b, col_c = (
+                    st.columns([3,1,1])
+                )
+
+                with col_a:
+                    display_name = st.text_input(
+                        "Name",
+                        value=default_name,
+                        key=f"hname_{hfile}"
+                    )
+
+                with col_b:
+                    color = st.color_picker(
+                        "Color",
+                        value=DEFAULT_HORIZON_COLORS[
+                            i % len(
+                                DEFAULT_HORIZON_COLORS
+                            )
+                        ],
+                        key=f"hcolor_{hfile}"
+                    )
+
+                with col_c:
+                    dimension = st.selectbox(
+                        "Type",
+                        ["2D", "3D"],
+                        key=f"hdim_{hfile}"
+                    )
+
+                horizon_config[hfile] = {
+                    "display_name":
+                    display_name,
+                    "color":
+                    color,
+                    "dimension":
+                    dimension
+                }
+
+            st.session_state[
+                "project_horizon_config"
+            ] = horizon_config
+
     # =====================
     # Fault
     # =====================
@@ -219,14 +687,65 @@ def render_file_selector(scan_result):
     # =====================
     if st.button("🚀 Load Selected Files"):
         # ---------------------
-        # LAS
+        # Well
         # ---------------------
-        if selected_las != "None":
-            path = las_files[las_files.file==selected_las].path.values[0]
-            well_info, curves_df = _load_las_from_path(path)
-            st.success(f"LAS loaded: {well_info.get('Well Name','Unknown')}")
-            if not curves_df.empty:
-                st.dataframe(curves_df, height=250, use_container_width=True)
+        if selected_well != "None":
+
+
+            well_path = (
+                well_files[
+                    well_files.file == selected_well
+                ]
+                .path
+                .values[0]
+            )
+
+
+            config = st.session_state.get(
+                "project_well_config",
+                {}
+            )
+
+
+            edited_curve_df = config.get(
+                "curve_editor"
+            )
+
+
+            metadata = config.get(
+                "metadata"
+            )
+
+
+
+            if edited_curve_df is not None:
+
+
+                df_loaded, curves_loaded = (
+                    load_project_well_to_state(
+                        well_path,
+                        edited_curve_df,
+                        metadata
+                    )
+                )
+
+
+                st.success(
+                    f"✅ Well loaded: {selected_well}"
+                )
+
+
+                st.dataframe(
+                    curves_loaded,
+                    use_container_width=True
+                )
+
+
+            else:
+
+                st.warning(
+                    "Curve editor configuration missing"
+                )
 
         # ---------------------
         # Trajectory
@@ -273,12 +792,73 @@ def render_file_selector(scan_result):
         # Horizon
         # ---------------------
         if selected_horizon:
-            horizon_paths = [horizon_files[horizon_files.file==f].path.values[0] for f in selected_horizon]
-            dfs = [pd.read_csv(p) for p in horizon_paths]
-            st.session_state["horizon_df"] = dfs
-            for i, df_h in enumerate(dfs):
-                st.dataframe(df_h.head(), use_container_width=True)
-            st.success(f"{len(dfs)} horizon loaded")
+            project_horizons_2d = st.session_state.get("horizon_2d_data", {})
+            project_horizons_3d = st.session_state.get("horizon_3d_data", {})
+
+            loaded_count = 0
+            for i, horizon_name in enumerate(selected_horizon):
+                try:
+                    path = horizon_files[
+                        horizon_files.file == horizon_name
+                    ].path.values[0]
+
+                    with open(path, "rb") as f:
+                        raw = BytesIO(f.read())
+                    raw.name = Path(path).name
+                    df_h = load_horizon_file(raw)
+                    if df_h is None:
+                        continue
+
+                    cfg = horizon_config.get(horizon_name, {})
+                    display_name = cfg.get("display_name", Path(path).stem)
+                    dimension = cfg.get(
+                        "dimension",
+                        detect_horizon_dimension(
+                            df_h
+                        )
+                    )
+                    color = cfg.get(
+                        "color",
+                        DEFAULT_HORIZON_COLORS[
+                            i % len(
+                                DEFAULT_HORIZON_COLORS
+                            )
+                        ]
+                    )
+
+                    horizon_info = {
+                        "data": df_h,
+                        "color": color,
+                        "dimension": dimension
+                    }
+                    if dimension == "2D":
+                        project_horizons_2d[
+                            display_name
+                        ] = horizon_info
+                    else:
+                        project_horizons_3d[
+                            display_name
+                        ] = horizon_info
+
+                    st.write(f"Loaded Horizon: "f"{display_name}")
+                    st.dataframe(df_h.head(), use_container_width=True)
+                    loaded_count += 1
+                except Exception as e:
+                    st.warning(f"{horizon_name} failed: {e}")
+
+            st.session_state[
+                "horizon_2d_data"
+            ] = project_horizons_2d
+
+            st.session_state[
+                "horizon_3d_data"
+            ] = project_horizons_3d
+
+            st.success(
+                f"{loaded_count} horizon loaded "
+                f"({len(project_horizons_2d)} 2D + "
+                f"{len(project_horizons_3d)} 3D)"
+            )
 
         # ---------------------
         # Fault

@@ -7,7 +7,8 @@ def interactive_3d_geobody_viewer(
     header=None,
     key_prefix="geobody3d",
     inline_numbers=None,
-    xline_numbers=None
+    xline_numbers=None,
+    horizon_constraint=None
 ):
     import numpy as np
     import plotly.graph_objects as go
@@ -136,11 +137,28 @@ def interactive_3d_geobody_viewer(
         c1, c2, c3, c4 = st.columns(4)
 
         with c1: show_inline = st.checkbox("Inline", True, key=f"{key_prefix}_show_il")
-        with c2: show_crossline = st.checkbox("Crossline", True, key=f"{key_prefix}_show_xl")
-        with c3: show_time = st.checkbox("Time Slice", True, key=f"{key_prefix}_show_t")
+        with c2: show_crossline = st.checkbox("Crossline", False, key=f"{key_prefix}_show_xl")
+        with c3: show_time = st.checkbox("Time Slice", False, key=f"{key_prefix}_show_t")
         with c4: show_body = st.checkbox("Geobody", True, key=f"{key_prefix}_show_body")
 
         opacity_body = st.slider("Geobody Opacity", 0.05, 1.0, 0.3)
+
+        show_horizon = False
+        horizon_opacity = 0.7
+        if horizon_constraint is not None:
+            with st.expander("🗻 Extraction Horizon Display", expanded=False):
+                show_horizon = st.checkbox(
+                    "Show Constraint Horizon",
+                    value=False,
+                    key=f"{key_prefix}_show_horizon"
+                )
+                horizon_opacity = st.slider(
+                    "Horizon Opacity",
+                    0.05,
+                    1.0,
+                    0.7,
+                    key=f"{key_prefix}_horizon_opacity"
+                )
 
     # ==========================================
     # DATA
@@ -274,6 +292,76 @@ def interactive_3d_geobody_viewer(
                     marker=dict(size=4, symbol="square", color=geobody_color, opacity=0.9),
                     name="Geobody Dense"
                 ))
+
+    # ==========================================
+    # HORIZON SURFACE
+    # ==========================================
+    def add_horizon_surface(hz, name):
+        if hz is None:
+            return
+
+        if not isinstance(hz, dict):
+            return
+
+        twt = hz.get("twt_ms")
+
+        if twt is None:
+            return
+
+        if twt.ndim != 2:
+            return
+
+        n_il_hz, n_xl_hz = twt.shape
+
+        x = np.linspace(
+            crosslines.min(),
+            crosslines.max(),
+            n_xl_hz
+        )
+
+        y = np.linspace(
+            inlines.min(),
+            inlines.max(),
+            n_il_hz
+        )
+
+        X, Y = np.meshgrid(
+            x,
+            y
+        )
+
+        fig.add_trace(
+            go.Surface(
+                x=X,
+                y=Y,
+                z=twt,
+                opacity=horizon_opacity,
+                colorscale=[
+                    [0, "yellow"],
+                    [1, "orange"]
+                ],
+                showscale=False,
+                name=name
+            )
+        )
+
+    if (show_horizon and horizon_constraint):
+        mode = horizon_constraint.get("mode")
+        if mode=="horizon":
+            add_horizon_surface(
+                horizon_constraint["horizon"],
+                "Extraction Horizon"
+            )
+
+        elif mode=="between":
+            add_horizon_surface(
+                horizon_constraint["top"],
+                "Top Horizon"
+            )
+            add_horizon_surface(
+                horizon_constraint["base"],
+                "Base Horizon"
+            )
 
     # ==========================================
     # LAYOUT (VISUAL FIX)

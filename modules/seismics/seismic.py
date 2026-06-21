@@ -21,6 +21,7 @@ from .seismic_helpers.seismic_welltie import render_welltie_tab
 
 from .spectral.ui.spectral_tab import render_spectral_tab
 from .rgb_blend.render_rgb_blend_tab import render_rgb_blend_tab
+from .rgt.render_rgt import render_rgt_tab
 
 # =====================================================
 # SEISMIC TAB
@@ -40,15 +41,14 @@ def render_seismic_tab():
     if "attr_segy_default" not in st.session_state:
         st.session_state.attr_segy_default = "Seismic_Attribute_Volume.sgy"
 
-    tab_view, tab_spec, tab_attr, tab_wavelet, tab_spectral, tab_rgb, tab_geobody = st.tabs([
+    tab_view, tab_spec, tab_attr, tab_wavelet, tab_spectral, tab_rgb, tab_rgt, tab_geobody = st.tabs([
         "📊 Seismic Viewer",
         "🎵 Frequency Spectrum",
         "🧠 Seismic Attribute",
         "🌊 Wavelet Extraction",
-        # "🪢 Well Tie & Synthetic",
-        # "📈 AVO Analysis",
         "🌈 Spectral Decomposition",
         "🎨 RGB Blend",
+        "🕒 Horizon RGT",
         "🧊 Geobody Extraction"
     ])
 
@@ -61,6 +61,16 @@ def render_seismic_tab():
         cube_2d = st.session_state.get("seismic_cube_2d", None)
         cube_3d = st.session_state.get("seismic_cube_3d", None)
         header_3d = st.session_state.get("seismic_header", {})
+        horizon_2d_data = st.session_state.get(
+            "horizon_2d_data",
+            {}
+        )
+
+        horizon_3d_data = st.session_state.get(
+            "horizon_3d_data",
+            {}
+        )
+
 
         if cube_2d is None and cube_3d is None:
             st.info("📂 Please load seismic cube first to use Seismic Viewer")
@@ -83,20 +93,39 @@ def render_seismic_tab():
 
             with view_2d:
                 st.subheader("2D Seismic Viewer")
+                with st.expander("🗺️ Horizon Display", expanded=False):
+                    visible_horizons_2d = st.multiselect(
+                        "Visible 2D Horizons",
+                        options=list(horizon_2d_data.keys()),
+                        default=list(horizon_2d_data.keys()),
+                        key="visible_horizons_2d"
+                    )
+                    visible_horizons_3d = st.multiselect(
+                        "Visible 3D Horizons",
+                        options=list(horizon_3d_data.keys()),
+                        default=list(horizon_3d_data.keys()),
+                        key="visible_horizons_3d"
+                    )
                 if cube_3d is not None:
                     # user bisa pilih inline/crossline/time slice
-                    interactive_2d_viewer(cube_3d, header=header_3d, key_prefix="seis_view2d_3d")
+                    interactive_2d_viewer(cube_3d, header=header_3d, show_seismic_colorbar = True, key_prefix="seis_view2d_3d")
                 elif cube_2d is not None:
                     # langsung pakai 2D data
                     interactive_2d_viewer(cube_2d, header=None, key_prefix="seis_view2d_2d")
 
             with view_3d:
                 st.subheader("3D Seismic Viewer")
+                with st.expander("🗺️ Horizon Display", expanded=False):
+                    visible_horizons_3d = st.multiselect(
+                        "Visible 3D Horizons",
+                        options=list(horizon_3d_data.keys()),
+                        default=list(horizon_3d_data.keys()),
+                        key="visible_horizons_3d_3dviewer"
+                    )
                 if cube_3d is not None:
                     interactive_3d_viewer(cube_3d, header=header_3d, key_prefix="seis_view3d")
                 else:
                     st.warning("⚠️ 3D Viewer not available. Uploaded seismic is 2D line data.")
-
 
     # =================================================
     # TAB 2 — FREQUENCY SPECTRUM
@@ -186,6 +215,8 @@ def render_seismic_tab():
     with tab_rgb:
         render_rgb_blend_tab()
 
+    with tab_rgt:
+        render_rgt_tab()
     # =================================================
     # TAB 8 — GEOBODY
     # =================================================

@@ -58,15 +58,23 @@ def render_segy_upload_tab():
     # ================================
     # save temp file
     # ================================
+    if "segy_path" not in st.session_state:
+        st.session_state["segy_path"] = None
+
     if isinstance(uploaded_file, str):
-        # dari cloud → sudah berupa path
         tmp_path = uploaded_file
     else:
-        # dari upload local
-        uploaded_file.seek(0)
-        with tempfile.NamedTemporaryFile(delete=False, suffix=".sgy") as tmp:
-            tmp.write(uploaded_file.read())
-            tmp_path = tmp.name
+        if st.session_state["segy_path"] is None:
+            uploaded_file.seek(0)
+            with tempfile.NamedTemporaryFile(
+                delete=False,
+                suffix=".sgy"
+            ) as tmp:
+                tmp.write(uploaded_file.read())
+                tmp_path = tmp.name
+            st.session_state["segy_path"] = tmp_path
+        else:
+            tmp_path = st.session_state["segy_path"]
 
     st.session_state["segy_path"] = tmp_path
     st.success(f"Downloaded file: {uploaded_file.name}")

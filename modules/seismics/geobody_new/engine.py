@@ -53,17 +53,22 @@ def run_geobody_extraction(
 
         elif mode == "horizon":
             c_mask = horizon_window_mask(
+                horizon=
                 constraint_params["horizon"],
-                times,
+                times=times,
+                window_ms=
                 constraint_params["window"],
+                mode=
                 constraint_params["direction"]
             )
 
         elif mode == "between":
             c_mask = between_horizons_mask(
+                top_horizon=
                 constraint_params["top"],
+                base_horizon=
                 constraint_params["base"],
-                times
+                times=times
             )
         else:
             c_mask = None
@@ -75,14 +80,9 @@ def run_geobody_extraction(
     # SEGMENTATION
     # ======================================
     labeled, _ = extract_connected(mask)
-
     labeled = filter_small_bodies(labeled, params["min_size"])
-
     final_mask = labeled_to_mask(labeled)
-
     unique_labels = np.unique(labeled)
     num_final = len(unique_labels[unique_labels > 0])
-
     stats = compute_stats(final_mask, attr)
-
     return final_mask, labeled, stats, num_final

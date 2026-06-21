@@ -1,11 +1,12 @@
 from modules.data_tab.project_folder_ui import render_project_folder_selector
 import streamlit as st
 import pandas as pd
-from .las_upload_v3 import render_las_upload
+from .well_uploader import render_well_upload
 from .traj_upload_v2 import load_trajectory_data
 from .seismic_upload_v2 import render_segy_upload_tab
 from .witsml_loader_ui import render_witsml_loader
 from .cloud_loader import render_cloud_uploader
+from .horizon_upload import render_horizon_upload
 
 
 def render_data_tab():
@@ -14,6 +15,7 @@ def render_data_tab():
         "🧾 Well",
         "📡 Trajectory",
         "🌊 Seismic (SEG-Y)",
+        "🗺️ Horizon"
     ])
 
     with sub_tabs[0]:
@@ -23,7 +25,7 @@ def render_data_tab():
     # LAS Tab
     # -----------------------------
     with sub_tabs[1]:
-        render_las_upload()
+        render_well_upload()
 
     # -----------------------------
     # Trajectory Tab
@@ -88,3 +90,7 @@ def render_data_tab():
     # -----------------------------
     with sub_tabs[3]:
         render_segy_upload_tab()
+
+    with sub_tabs[4]:
+
+        render_horizon_upload()

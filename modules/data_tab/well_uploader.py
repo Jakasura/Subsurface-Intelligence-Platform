@@ -11,6 +11,85 @@ from utils.state_manager import (
 
 from .cloud_loader import render_cloud_uploader, render_excel_cloud_uploader
 
+def build_curve_summary_from_editor(
+    preview_df,
+    edited_curve_df
+):
+    if preview_df.empty or edited_curve_df.empty:
+        return pd.DataFrame()
+
+    summary_rows = []
+
+    for _, row in edited_curve_df.iterrows():
+
+        if not row["Include"]:
+            continue
+
+        original_curve = row["Original Curve"]
+        curve_name = row["Curve"]
+
+        if original_curve not in preview_df.columns:
+            continue
+
+        series = preview_df[original_curve]
+
+        summary_rows.append({
+            "Mnemonic": curve_name,
+            "Unit": row["Unit"],
+            "Description": row["Description"],
+            "Min": (
+                series.min()
+                if pd.api.types.is_numeric_dtype(series)
+                else None
+            ),
+            "Max": (
+                series.max()
+                if pd.api.types.is_numeric_dtype(series)
+                else None
+            ),
+        })
+
+    return pd.DataFrame(summary_rows)
+
+def replace_null_values(df):
+
+    NULL_VALUES = [
+        -999.25,
+        -999.250,
+        -999.00,
+        -999,
+        -9999,
+        -9999.25,
+        -99999,
+        -999.75,
+    ]
+
+    df = df.copy()
+
+    # numeric values
+    df.replace(
+        NULL_VALUES,
+        np.nan,
+        inplace=True
+    )
+
+    # string versions
+    df.replace(
+        {
+            "-999.25": np.nan,
+            "-999.250": np.nan,
+            "-999.00": np.nan,
+            "-999": np.nan,
+            "-9999": np.nan,
+            "-9999.25": np.nan,
+            "-99999": np.nan,
+            "-999.75": np.nan,
+        },
+        inplace=True
+    )
+
+    return df
+
 # ===============================
 # LAS Helper Functions
 # ===============================
@@ -196,19 +275,11 @@ def apply_curve_selection(df, curve_editor_df):
 
     return df[selected_curves].copy()
 
-def render_las_upload():
+def render_well_upload():
 
-    tab_las, tab_excel = st.tabs(
-        ["📂 LAS File", "📊 Excel / CSV"]
-    )
-
-    # =====================================================
-    # LAS TAB
-    # =====================================================
+    tab_las, tab_excel = st.tabs(["📂 LAS File", "📊 Excel / CSV"])
     with tab_las:
-
         st.subheader("Upload LAS File")
-
         source = st.radio(
             "Source",
             ["Local Upload", "Google Drive / Cloud"],

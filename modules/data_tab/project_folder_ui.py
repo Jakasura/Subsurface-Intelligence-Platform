@@ -122,15 +122,40 @@ def render_project_folder_selector():
                 if not folder_id:
                     st.error("Invalid Google Drive folder link")
                     return
-                import gdown
                 folder_id = folder_id.group(1)
                 with st.spinner("Downloading Google Drive folder..."):
-                    gdown.download_folder(
-                        id=folder_id,
-                        output=tmpdir,
-                        quiet=False,
-                        use_cookies=False
-                    )
+                    try:
+
+                        downloaded = gdown.download_folder(
+                            id=folder_id,
+                            output=tmpdir,
+                            quiet=False,
+                            use_cookies=False,
+                            remaining_ok=True
+                        )
+
+                        if not downloaded:
+                            st.error(
+                                "No accessible files found in Google Drive folder."
+                            )
+                            return
+
+                    except Exception as e:
+
+                        st.error(
+                            f"Google Drive download failed:\n{e}"
+                        )
+
+                        st.info("""
+                    Possible causes:
+
+                    • Folder is private
+                    • One or more files inside are private
+                    • Google Drive rate limit reached
+                    • File exceeds Google download quota
+                    """)
+
+                        return
 
                 base_path = tmpdir
                 st.success("Google Drive folder downloaded")
@@ -285,7 +310,7 @@ def render_project_folder_selector():
     # =========================
     elif mode.startswith("📂"):
         st.info("Loading demo dataset from GitHub...")
-        repo_zip = "https://raw.githubusercontent.com/Jakasura/Demo-Data---Subsurface-Intelligence-Platform/f37d62581d800696493478b00fdc9ea19b80e3e9/Demo%20Files.zip"
+        repo_zip = "https://raw.githubusercontent.com/Jakasura/Demo-Data---Subsurface-Intelligence-Platform/d944e5079586732bcbd60e37ecca3e0a4604d594/Demo%20Dataset.zip"
         tmpdir = Path(tempfile.mkdtemp())
         zip_path = tmpdir / "demo.zip"
 

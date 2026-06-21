@@ -201,6 +201,52 @@ def get_project_status():
 
             break
 
+    # HORIZON 2D
+    horizon_2d = st.session_state.get(
+        "horizon_2d_data",
+        {}
+    )
+
+    if horizon_2d:
+
+        total_points = sum(
+            len(item["data"])
+            for item in horizon_2d.values()
+            if "data" in item
+        )
+
+        status.append(
+            {
+                "name":"Horizon 2D",
+                "icon":"🟡",
+                "count":len(horizon_2d),
+                "samples":total_points
+            }
+        )
+
+    # HORIZON 3D
+    horizon_3d = st.session_state.get(
+        "horizon_3d_data",
+        {}
+    )
+
+    if horizon_3d:
+
+        total_points = sum(
+            len(item["data"])
+            for item in horizon_3d.values()
+            if "data" in item
+        )
+
+        status.append(
+            {
+                "name":"Horizon 3D",
+                "icon":"🟠",
+                "count":len(horizon_3d),
+                "samples":total_points
+            }
+        )
+
     return status
 
 def render_sidebar_status():
@@ -441,6 +487,49 @@ def render_project_sidebar():
                     """,
                     unsafe_allow_html=True
                     )
+                # =====================
+                # HORIZON 2D / 3D
+                # =====================
+                elif item["name"] in [
+                    "Horizon 2D",
+                    "Horizon 3D"
+                ]:
+
+                    st.markdown(
+                    f"""
+                    <div style="
+                    padding:8px 10px;
+                    margin-bottom:14px;
+                    background:#0b1220;
+                    border-radius:10px;
+                    border:1px solid #1f2937;
+                    font-size:13px;
+                    line-height:1.35;
+                    ">
+
+                    {item["icon"]}
+                    <b>{item["name"]}</b>
+
+                    <div style="
+                    margin-top:4px;
+                    padding-left:18px;
+                    font-size:12px;
+                    color:#d1d5db;
+                    line-height:1.1;
+                    ">
+
+                    🗺️ Horizons :
+                    <b>{item.get("count",0)}</b><br>
+
+                    📍 Points :
+                    <b>{item.get("samples",0):,}</b>
+
+                    </div>
+
+                    </div>
+                    """,
+                    unsafe_allow_html=True
+                    )
         else:
             st.info("⚪ Empty Workspace")
 
@@ -449,8 +538,10 @@ def render_project_sidebar():
                 Supported:
 
                 • LAS / Well Log
-                • Trajectory
-                • Seismic
+                • Trajectory Survey
+                • Seismic Volume
+                • Horizon 2D
+                • Horizon 3D
                 """
             )
 

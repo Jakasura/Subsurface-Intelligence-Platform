@@ -4,33 +4,78 @@ from pathlib import Path
 import pandas as pd
 
 SUPPORTED = {
-    "las": [".las"],
+    "well": [".las", ".csv", ".xlsx", ".xls"],
     "trajectory": [".csv", ".xlsx"],
     "seismic": [".sgy", ".segy"],
-    "horizon": [".xyz", ".csv"],
-    "fault": [".xyz", ".csv"]
+    "horizon": [
+        ".xyz",
+        ".csv",
+        ".txt",
+        ".dat"
+    ],
+    "fault": [
+        ".xyz",
+        ".csv",
+        ".txt",
+        ".dat"
+    ]
 }
 
-
 def detect_type(file_path):
-    """smarter detection using filename keywords"""
+
     name = file_path.name.lower()
     ext = file_path.suffix.lower()
 
-    if ext == ".las":
-        return "las"
+    # WELL DATA
+    if ext in [".las", ".csv", ".xlsx", ".xls"]:
+
+        if (
+            "traj" in name
+            or "trajectory" in name
+            or "survey" in name
+        ):
+            return "trajectory"
+
+        return "well"
+
+    # Seismic
     if ext in [".sgy", ".segy"]:
         return "seismic"
-    if "traj" in name or "survey" in name:
+
+    # Trajectory
+    if (
+        "traj" in name
+        or "trajectory" in name
+        or "survey" in name
+    ):
         return "trajectory"
-    if "horizon" in name or "top" in name:
-        return "horizon"
+
+    # Fault
     if "fault" in name:
         return "fault"
+
+    # Horizon
+    if any(
+        k in name
+        for k in [
+            "horizon",
+            "top",
+            "surface",
+            "pick"
+        ]
+    ):
+        return "horizon"
+
+    # Generic horizon extensions
+    if ext in [
+        ".xyz",
+        ".txt",
+        ".dat"
+    ]:
+        return "horizon"
+
     if ext in [".csv", ".xlsx"]:
         return "trajectory"
-    if ext == ".xyz":
-        return "horizon"
 
     return None
 
@@ -39,7 +84,7 @@ def scan_project_folder(base_path):
     base = Path(base_path)
 
     results = {
-        "las": [],
+        "well": [],
         "trajectory": [],
         "seismic": [],
         "horizon": [],

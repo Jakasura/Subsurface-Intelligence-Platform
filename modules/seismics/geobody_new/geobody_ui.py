@@ -3,20 +3,10 @@ import numpy as np
 
 from .attributes import get_input_volume
 from .engine import run_geobody_extraction
+from .horizon_registry import get_available_horizons_3d
 
 from .geobody_viewer import interactive_3d_geobody_viewer
 from utils.render_cards import render_cards
-
-
-def load_horizon_uploader(label, key):
-    file = st.file_uploader(label, type=["npy"], key=key)
-
-    if file is not None:
-        data = np.load(file)
-        st.success(f"{label} loaded: {data.shape}")
-        return data
-
-    return None
 
 
 def render_geobody_ui():
@@ -70,15 +60,13 @@ def render_geobody_ui():
     # ==========================================
     constraint_params = None
     with st.expander("🔥 Constraint Settings", expanded=True):
-        st.markdown("### Constraint")
         constraint_mode = st.selectbox(
             "Constraint Type",
             ["None", "Time Window", "Horizon + Window", "Between Horizons"]
         )
+        horizons = get_available_horizons_3d()
 
-        # ------------------------
         # TIME WINDOW (🔥 INPUT MANUAL)
-        # ------------------------
         if constraint_mode == "Time Window":
             tmin = st.number_input("Start Time (ms)", value=float(times.min()))
             tmax = st.number_input("End Time (ms)", value=float(times.max()))
@@ -88,28 +76,33 @@ def render_geobody_ui():
                 "tmax": tmax
             }
 
-        # ------------------------
         # HORIZON + WINDOW
-        # ------------------------
         elif constraint_mode == "Horizon + Window":
-            horizon = load_horizon_uploader("Upload Horizon (.npy)", "geo_horizon")
-            if horizon is not None:
+            if len(horizons) == 0:
+                st.warning("No 3D horizon available")
+            else:
+                names = [h["id"] for h in horizons]
+                selected = st.selectbox("Select Horizon", names)
+                hz = next(h for h in horizons if h["id"] == selected)
                 window = st.number_input("Window (ms)", 0.0, 500.0, 50.0)
                 direction = st.radio("Direction", ["below", "above"])
                 constraint_params = {
                     "mode": "horizon",
-                    "horizon": horizon,
+                    "horizon": hz,
                     "window": window,
                     "direction": direction
                 }
 
-        # ------------------------
         # BETWEEN HORIZONS
-        # ------------------------
         elif constraint_mode == "Between Horizons":
-            top = load_horizon_uploader("Top Horizon (.npy)", "geo_top")
-            base = load_horizon_uploader("Base Horizon (.npy)", "geo_base")
-            if top is not None and base is not None:
+            if len(horizons) < 2:
+                st.warning("Need minimum 2 horizons")
+            else:
+                names = [h["id"] for h in horizons]
+                top_name = st.selectbox("Top Horizon", names, key="geo_top_hz")
+                base_name = st.selectbox("Base Horizon", names, key="geo_base_hz")
+                top = next(h for h in horizons if h["id"] == top_name)
+                base = next(h for h in horizons if h["id"] == base_name)
                 constraint_params = {
                     "mode": "between",
                     "top": top,
@@ -132,8 +125,7 @@ def render_geobody_ui():
     # ==========================================
     # RUN
     # ==========================================
-    if st.button("▶ Extract Geobody"):
-
+    if st.button("▶ Extract Geobody", type="primary"):
         mask, labeled, stats, num = run_geobody_extraction(
             attr,
             times,
@@ -147,16 +139,18 @@ def render_geobody_ui():
             constraint_params=constraint_params
         )
 
+        st.session_state["geobody_constraint"] = constraint_params
+
         st.session_state["geobody_mask"] = mask
         st.session_state["geobody_label"] = labeled
         st.session_state["geobody_stats"] = stats
         st.session_state["geobody_count"] = num
-
         st.success(f"{num} geobodies detected")
         st.toast("Geobody Calculated Completed 🚀")
 
     st.divider()
     st.subheader("Geobody Extraction Result")
+
     # ==========================================
     # RESULT
     # ==========================================
@@ -199,5 +193,10 @@ def render_geobody_ui():
             cube=attr,
             mask=mask,
             header=header,
-            key_prefix="geo"
+            key_prefix="geo",
+            horizon_constraint=
+            st.session_state.get(
+                "geobody_constraint",
+                None
+            )
         )
