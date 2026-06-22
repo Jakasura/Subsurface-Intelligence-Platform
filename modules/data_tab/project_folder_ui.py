@@ -1,5 +1,10 @@
 import streamlit as st
-import os, re, requests, zipfile, tempfile, shutil
+import os
+import re
+import requests
+import zipfile
+import tempfile
+import shutil
 from pathlib import Path
 from .project_folder_loader import scan_project_folder, build_file_table
 from .project_file_selector import render_file_selector
@@ -14,7 +19,7 @@ def render_project_folder_selector():
         "Select Data Mode",
         [
             "📁 Local Project Folder (DEV ONLY)",
-            "☁️ Cloud Folder Path",
+            "☁️ Google Drive ZIP",
             "📦 ZIP Upload",
             "📂 Demo Dataset"
         ],
@@ -46,185 +51,218 @@ def render_project_folder_selector():
                 st.error(str(e))
 
     # =========================
-    # MODE 2 - CLOUD FOLDER
+    # MODE 2 - GOOGLE DRIVE ZIP
     # =========================
     elif mode.startswith("☁️"):
 
         st.info("""
-    Cloud Folder Mode supports:
+    ### Google Drive ZIP Loader
 
-    • Google Drive folder
-    • Google Drive zip
-    • Dropbox link
-    • OneDrive share link
-    • GitHub repository zip
-    • Mounted cloud path
+    Recommended workflow:
+
+    1. Create project ZIP
+    2. Upload ZIP to Google Drive
+    3. Share as:
+    Anyone with the link → Viewer / Editor
+    4. Paste Google Drive file link below
+
+    Supported:
+
+    ✔ Google Drive ZIP file
+    ✔ Large project archive
+    ✔ Streamlit Cloud deployment
+
+    Not Supported:
+
+    ✖ Google Drive Folder
+    ✖ Dropbox
+    ✖ GitHub
+    ✖ OneDrive
+    """)
+
+        cloud_input = st.text_input(
+            "Google Drive ZIP Link",
+            placeholder="https://drive.google.com/file/d/XXXXX/view"
+        )
+
+        if "gdrive_project_path" not in st.session_state:
+            st.session_state["gdrive_project_path"] = None
+        if "gdrive_file_id" not in st.session_state:
+            st.session_state["gdrive_file_id"] = None
+
+        cache_key = None
+        if cloud_input.strip():
+            file_match = re.search(
+                r"/file/d/([a-zA-Z0-9_-]+)",
+                cloud_input
+            )
+
+            if file_match:
+                cache_key = file_match.group(1)
+
+        if st.button("Download Project"):
+            if not cloud_input.strip():
+                if (
+                    st.session_state["gdrive_project_path"] is not None
+                    and
+                    st.session_state["gdrive_file_id"] == cache_key
+                ):
+                    st.success("Using cached project.")
+                    base_path = st.session_state["gdrive_project_path"]
+                    scan_result = scan_project_folder(base_path)
+
+                    st.session_state["project_files"] = scan_result
+                    df = build_file_table(scan_result)
+                    st.dataframe(df, use_container_width=True)
+
+                    return
+                st.warning("Please provide a Google Drive ZIP link.")
+
+                st.stop()
+            tmpdir = tempfile.mkdtemp()
+
+            try:
+                file_id = None
+                patterns = [
+                    r"/file/d/([a-zA-Z0-9_-]+)",
+                    r"id=([a-zA-Z0-9_-]+)"
+                ]
+
+                for pattern in patterns:
+                    match = re.search(pattern, cloud_input)
+                    if match:
+                        file_id = match.group(1)
+                        break
+
+                if file_id is None:
+                    st.error("""
+    Invalid Google Drive link.
 
     Examples:
 
-    Google Drive folder
-    https://drive.google.com/drive/folders/XXXXX
+    https://drive.google.com/file/d/FILE_ID/view
 
-    Dropbox
-    https://www.dropbox.com/scl/fi/XXXXX/project.zip
+    or
 
-    GitHub
-    https://github.com/user/repo
+    https://drive.google.com/open?id=FILE_ID
     """)
 
-        cloud_input = st.text_input("Cloud link OR mounted path")
+                    st.stop()
+                zip_path = Path(tmpdir) / "project.zip"
+                with st.spinner("Downloading project from Google Drive..."):
+                    gdown.download(
+                        id=file_id,
+                        output=str(zip_path),
+                        quiet=False,
+                        fuzzy=True
+                    )
 
-        if st.button("Scan Cloud Folder"):
+                if not zip_path.exists():
+                    st.error("Download failed. ZIP file not found.")
+                    st.stop()
 
-            tmpdir = tempfile.mkdtemp()
+                size_mb = (zip_path.stat().st_size / 1024 / 1024)
+                st.info(f"Downloaded ZIP size: {size_mb:.1f} MB")
 
-            # =====================================
-            # HELPERS
-            # =====================================
-            def download_file(url, save_path):
-                r = requests.get(url, stream=True)
-                if r.status_code != 200:
-                    raise ValueError(f"Download failed: {url}")
-                with open(save_path, "wb") as f:
-                    for chunk in r.iter_content(8192):
-                        f.write(chunk)
-                return save_path
+                if zip_path.stat().st_size == 0:
 
-            def unzip_to_folder(zip_path, extract_to):
-                with zipfile.ZipFile(zip_path, "r") as zip_ref:
-                    zip_ref.extractall(extract_to)
-                return extract_to
+                    st.error(
+                        "Downloaded ZIP is empty."
+                    )
 
-            # =====================================
-            # CASE 1 — LOCAL OR MOUNTED PATH
-            # =====================================
-            if os.path.exists(cloud_input):
-                base_path = cloud_input
+                    st.stop()
 
-            # =====================================
-            # GOOGLE DRIVE ZIP LINK
-            # =====================================
-            elif "drive.google.com" in cloud_input and "export=download" in cloud_input:
-                zip_path = Path(tmpdir) / "gdrive.zip"
-                with st.spinner("Downloading from Google Drive..."):
-                    download_file(cloud_input, zip_path)
-                base_path = unzip_to_folder(zip_path, tmpdir)
+                # =====================================
+                # VALIDATE ZIP
+                # =====================================
 
-            # =====================================
-            # GOOGLE DRIVE FOLDER LINK
-            # =====================================
-            elif "drive.google.com/drive/folders" in cloud_input:
-                folder_id = re.search(
-                    r"folders/([a-zA-Z0-9_-]+)",
-                    cloud_input
-                )
+                try:
 
-                if not folder_id:
-                    st.error("Invalid Google Drive folder link")
-                    return
-                folder_id = folder_id.group(1)
-                with st.spinner("Downloading Google Drive folder..."):
-                    try:
+                    with zipfile.ZipFile(
+                        zip_path,
+                        "r"
+                    ) as z:
 
-                        downloaded = gdown.download_folder(
-                            id=folder_id,
-                            output=tmpdir,
-                            quiet=False,
-                            use_cookies=False,
-                            remaining_ok=True
-                        )
+                        z.testzip()
 
-                        if not downloaded:
-                            st.error(
-                                "No accessible files found in Google Drive folder."
-                            )
-                            return
+                except Exception:
 
-                    except Exception as e:
+                    st.error("""
+    Downloaded file is not a valid ZIP.
 
-                        st.error(
-                            f"Google Drive download failed:\n{e}"
-                        )
+    Possible causes:
 
-                        st.info("""
-                    Possible causes:
+    • Google Drive file is not ZIP
+    • File is private
+    • Download quota exceeded
+    • Wrong sharing permission
 
-                    • Folder is private
-                    • One or more files inside are private
-                    • Google Drive rate limit reached
-                    • File exceeds Google download quota
-                    """)
+    Required:
 
-                        return
-
-                base_path = tmpdir
-                st.success("Google Drive folder downloaded")
-
-            # =====================================
-            # DROPBOX
-            # =====================================
-            elif "dropbox.com" in cloud_input:
-                url = cloud_input.replace("?dl=0", "?dl=1")
-                zip_path = Path(tmpdir) / "dropbox.zip"
-                with st.spinner("Downloading Dropbox zip..."):
-                    download_file(url, zip_path)
-                base_path = unzip_to_folder(zip_path, tmpdir)
-
-            # =====================================
-            # ONEDRIVE
-            # =====================================
-            elif "onedrive.live.com" in cloud_input:
-                url = cloud_input.replace("redir?", "download?")
-                zip_path = Path(tmpdir) / "onedrive.zip"
-                with st.spinner("Downloading OneDrive zip..."):
-                    download_file(url, zip_path)
-                base_path = unzip_to_folder(zip_path, tmpdir)
-
-            # =====================================
-            # GITHUB REPO
-            # =====================================
-            elif "github.com" in cloud_input:
-                if not cloud_input.endswith(".zip"):
-                    cloud_input = cloud_input.rstrip("/") + "/archive/refs/heads/main.zip"
-                zip_path = Path(tmpdir) / "github.zip"
-                with st.spinner("Downloading GitHub repo..."):
-                    download_file(cloud_input, zip_path)
-                base_path = unzip_to_folder(zip_path, tmpdir)
-
-            else:
-
-                st.error("""
-    Unsupported link.
-
-    Supported:
-    • Google Drive folder
-    • Google Drive zip
-    • Dropbox zip
-    • OneDrive zip
-    • GitHub repo
-    • mounted path
+    Anyone with the link → Viewer
     """)
-                return
+                    st.stop()
 
-            # =====================================
-            # SCAN PROJECT
-            # =====================================
-            try:
+                extract_dir = (Path(tmpdir) / "project")
+                extract_dir.mkdir(exist_ok=True)
+                with st.spinner("Extracting project..."):
+                    with zipfile.ZipFile(zip_path, "r") as z:
+                        z.extractall(extract_dir)
+
+                st.success("Project downloaded successfully.")
+
+                base_path = extract_dir
+
+                st.session_state["gdrive_project_path"] = str(base_path)
+                st.session_state["gdrive_file_id"] = file_id
+
                 scan_result = scan_project_folder(base_path)
+
                 st.session_state["project_files"] = scan_result
                 df = build_file_table(scan_result)
 
                 if df.empty:
-                    st.warning("No supported files detected")
 
+                    st.warning("""
+    ZIP extracted successfully
+    but no supported files detected.
+
+    Supported:
+
+    • LAS
+    • CSV
+    • TXT
+    • SEGY
+    • Horizon
+    • Fault
+    • Trajectory
+    """)
                 else:
                     st.success(f"{len(df)} files detected")
                     st.dataframe(df, use_container_width=True)
-                    with st.expander("📂 Extracted folder"):
-                        st.write(base_path)
+
+                    with st.expander("📂 Download Information"):
+                        st.write(f"Google Drive File ID: {file_id}")
+                        st.write(f"Files detected: {len(df)}")
 
             except Exception as e:
-                st.error(str(e))
+                st.error(f"Google Drive download failed:\n{e}")
+                st.info("""
+    Troubleshooting:
+
+    1. ZIP must be shared:
+    Anyone with the link → Viewer
+
+    2. File must be ZIP
+
+    3. Google Drive quota must not be exceeded
+
+    4. Try downloading manually
+    from browser first
+
+    5. Large project:
+    compress using ZIP before upload
+    """)
 
     # =========================
     # MODE 3 - ZIP UPLOAD

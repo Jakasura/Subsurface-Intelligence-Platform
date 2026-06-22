@@ -83,6 +83,64 @@ FIELDS_WITH_UNIT = {
     "STRT", "STOP", "STEP"
 }
 
+def build_export_metadata(
+    selected_columns,
+    curve_export_config
+):
+    names = []
+    units = []
+    descrs = []
+
+    for col in selected_columns:
+
+        cfg = curve_export_config.get(col, {})
+
+        names.append(
+            cfg.get("name", col)
+        )
+
+        units.append(
+            cfg.get("unit", "")
+        )
+
+        descrs.append(
+            cfg.get("descr", col)
+        )
+
+    return names, units, descrs
+
+def build_default_well_metadata():
+
+    las_obj = get_meta("las")
+    uploaded_well_info = get_meta("well_info") or {}
+
+    default_well = {}
+
+    # Original LAS
+    if las_obj:
+        for item in las_obj.well:
+            default_well[item.mnemonic.upper()] = str(item.value or "")
+
+    # User edited metadata
+    upload_mapping = {
+        "Company": "COMP",
+        "Well Name": "WELL",
+        "Field": "FLD",
+        "Location": "LOC",
+        "Country": "CTRY",
+        "Latitude": "LATI",
+        "Longitude": "LONG",
+        "Date": "DATE",
+    }
+
+    for src, dst in upload_mapping.items():
+
+        value = uploaded_well_info.get(src)
+
+        if value is not None:
+            default_well[dst] = str(value)
+
+    return default_well
 
 
 def normalize_curve_name(name: str) -> str:
@@ -269,37 +327,81 @@ def build_ascii_block(df):
 
     return "\n".join(lines)
 
-def build_las_file(df, selected_columns, well_override=None):
-    las_obj = get_meta("las") 
+def build_export_headers(
+    selected_columns,
+    curve_export_config
+):
+    headers = []
 
-    if las_obj is None:
-        st.error("No LAS object found in session")
-        return None
+    for col in selected_columns:
+
+        headers.append(
+            curve_export_config
+            .get(col, {})
+            .get("name", col)
+        )
+
+    return headers
+
+def build_las_file(
+    df,
+    selected_columns,
+    well_override=None,
+    curve_export_config=None
+):
+    las_obj = get_meta("las")
+
+    is_excel_source = las_obj is None
+
+    if is_excel_source:
+        las_obj = lasio.LASFile()
 
     # =========================================
     # Copy LAS (biar original tidak rusak)
     # =========================================
     las_new = lasio.LASFile()
+    if is_excel_source:
 
-    # =========================================
-    # VERSION
-    # =========================================
+        well_info = get_meta("well_info") or {}
+
+        for ui_key, las_key in FIELD_MAPPING.items():
+
+            value = well_info.get(ui_key)
+
+            if value in [None, ""]:
+                continue
+
+            las_new.well.append(
+                lasio.HeaderItem(
+                    mnemonic=las_key,
+                    unit=UNIT_MAPPING.get(las_key, ""),
+                    value=value,
+                    descr=DESCR_MAPPING.get(las_key, ui_key)
+                )
+            )
+
+    if is_excel_source:
+
+        las_new.version.VERS = lasio.HeaderItem(
+            mnemonic="VERS",
+            value="2.0",
+            descr="CWLS LOG ASCII STANDARD"
+        )
+
+        las_new.version.WRAP = lasio.HeaderItem(
+            mnemonic="WRAP",
+            value="NO",
+            descr="ONE LINE PER DEPTH STEP"
+        )
+        
     las_new.version = las_obj.version
-
-    # =========================================
-    # WELL SECTION (CLEAN + NORMALIZE)
-    # =========================================
     def normalize_well_section(well_section):
         temp = {}
 
         for item in well_section:
             base = item.mnemonic.split(":")[0].upper()
-
-            # skip STRT/STOP/STEP (akan kita handle sendiri)
             if base in ["STRT", "STOP", "STEP"]:
                 continue
-
-            # overwrite → keep last occurrence (biasanya paling valid)
             temp[base] = lasio.HeaderItem(
                 mnemonic=base,
                 unit=item.unit,
@@ -308,28 +410,39 @@ def build_las_file(df, selected_columns, well_override=None):
             )
 
         return lasio.SectionItems(list(temp.values()))
-
-
-    # apply normalization
     base_well = normalize_well_section(las_obj.well)
-
-    # convert ke dict biar gampang overwrite
-    well_dict = {
-        item.mnemonic.upper(): item for item in base_well
-    }
+    well_dict = {item.mnemonic.upper(): item for item in base_well}
 
     # =========================================
     # APPLY USER OVERRIDE (WITH DESCR SUPPORT)
     # =========================================
     if well_override:
-
         for ui_key, item in well_override.items():
 
             val = item.get("value")
             unit = item.get("unit")
 
-            if not val:
-                continue
+            las_key = FIELD_MAPPING.get(
+                ui_key,
+                ui_key
+            ).upper()
+
+            descr = DESCR_MAPPING.get(las_key, ui_key)
+            if val is None:
+                val = ""
+
+            if not unit:
+                if las_key in well_dict:
+                    unit = well_dict[las_key].unit
+                else:
+                    unit = UNIT_MAPPING.get(las_key, "")
+
+            well_dict[las_key] = lasio.HeaderItem(
+                mnemonic=las_key,
+                unit=unit,
+                value=val,
+                descr=descr
+            )
 
             las_key = FIELD_MAPPING.get(ui_key, ui_key).upper()
 
@@ -361,12 +474,11 @@ def build_las_file(df, selected_columns, well_override=None):
     # balik lagi ke SectionItems
     las_new.well = lasio.SectionItems(list(well_dict.values()))
 
-    # =========================================
-    # PARAMETER SECTION (replace EXPORT)
-    # =========================================
-    for p in las_obj.params:
-        if p.mnemonic.upper() != "EXPORT":
-            las_new.params.append(p)
+    if not is_excel_source:
+
+        for p in las_obj.params:
+            if p.mnemonic.upper() != "EXPORT":
+                las_new.params.append(p)
 
     las_new.params.append(
         lasio.HeaderItem(
@@ -377,9 +489,6 @@ def build_las_file(df, selected_columns, well_override=None):
         )
     )
 
-    # =========================================
-    # OTHER SECTION (replace total)
-    # =========================================
     las_new.other = (
         "Exported from Subsurface Intelligence Platform - "
         "An integrated environment for visualization, analysis, and interpretation of subsurface data."
@@ -389,24 +498,59 @@ def build_las_file(df, selected_columns, well_override=None):
     # CURVES
     # =========================================
     curve_unit_map = get_meta("curve_unit_map") or {}
-
-    # pastikan depth di depan
     selected_columns = sorted(
         selected_columns,
         key=lambda x: x.upper() not in ["DEPTH", "DEPT"]
     )
-
+    curve_unit_map = get_meta("curve_unit_map") or {}
+    curve_info = get_meta("curve_info") or {}
     for col in selected_columns:
-        unit = ""
-        unit = get_unit_flexible(col)
+        cfg = (
+            curve_export_config.get(col)
+            if curve_export_config
+            else None
+        )
+        # =====================================
+        # NAME
+        # =====================================
+        if cfg is not None:
+            export_name = str(
+                cfg.get("name", col)
+            ).strip()
+        else:
+            export_name = col
+
+        # =====================================
+        # UNIT
+        # =====================================
+        if cfg is not None and "unit" in cfg:
+            export_unit = str(cfg.get("unit") or "").strip()
+        else:
+            export_unit = (
+                curve_unit_map.get(col)
+                or curve_info.get(col, {}).get("unit")
+                or get_unit_flexible(col)
+                or ""
+            )
+
+        # =====================================
+        # DESCRIPTION
+        # =====================================
+        if cfg is not None and "descr" in cfg:
+            export_descr = str(cfg.get("descr") or "").strip()
+        else:
+            export_descr = (
+                curve_info
+                .get(col, {})
+                .get("descr", "")
+            )
 
         las_new.append_curve(
-            col,
+            export_name,
             df[col].fillna(-999.25).values,
-            unit=unit,
-            descr=col
+            unit=export_unit,
+            descr=export_descr
         )
-
     # =========================================
     # ADD CLEAN STRT / STOP / STEP
     # =========================================
@@ -441,22 +585,44 @@ def build_las_file(df, selected_columns, well_override=None):
 # -----------------------------
 # CSV
 # -----------------------------
-def export_csv_separate_row(df, selected_columns):
-    units = [get_unit_flexible(c) or "" for c in selected_columns]
+def export_csv_separate_row(
+    df,
+    selected_columns,
+    curve_export_config=None
+):
+
+    curve_export_config = curve_export_config or {}
+
+    names, units, _ = build_export_metadata(
+        selected_columns,
+        curve_export_config
+    )
 
     df_clean = df[selected_columns].copy()
-    df_clean = df_clean.replace([np.inf, -np.inf], np.nan).fillna(-999.25)
+    df_clean = (
+        df_clean
+        .replace([np.inf, -np.inf], np.nan)
+        .fillna(-999.25)
+    )
 
     output = io.StringIO()
 
-    output.write(",".join(selected_columns) + "\n")
+    output.write(",".join(names) + "\n")
     output.write(",".join(units) + "\n")
 
-    df_clean.to_csv(output, index=False, header=False)
+    df_clean.to_csv(
+        output,
+        index=False,
+        header=False
+    )
 
     return output.getvalue().encode("utf-8")
 
-def export_csv_inline(df, selected_columns):
+def export_csv_inline(
+    df,
+    selected_columns,
+    curve_export_config=None
+):
     """
     CSV export with inline unit:
     GR (gAPI), RHOB (g/cm3), etc.
@@ -466,15 +632,20 @@ def export_csv_inline(df, selected_columns):
 
     # safety clean
     df_clean = df_clean.replace([np.inf, -np.inf], np.nan).fillna(-999.25)
-
-    # build header with unit inline
+    curve_export_config = curve_export_config or {}
     header = []
     for col in selected_columns:
-        unit = get_unit_flexible(col) or ""
-        if unit:
-            header.append(f"{col} ({unit})")
+        cfg = curve_export_config.get(col, {})
+        export_name = cfg.get("name", col)
+        export_unit = cfg.get("unit", "")
+        if export_unit:
+            header.append(
+                f"{export_name} ({export_unit})"
+            )
         else:
-            header.append(col)
+            header.append(
+                export_name
+            )
 
     output = io.StringIO()
 
@@ -490,25 +661,22 @@ def export_csv_inline(df, selected_columns):
 
     return output.getvalue().encode("utf-8")
 
-def export_csv_metadata_sheet(df, selected_columns):
-    """
-    CSV export with metadata row (LAS-style):
-    Row 1 = curve name
-    Row 2 = unit
-    Row 3+ = data
-    """
-
+def export_csv_metadata_sheet(
+    df,
+    selected_columns,
+    curve_export_config=None
+):
     df_clean = df[selected_columns].copy()
-
-    # safety clean
     df_clean = df_clean.replace([np.inf, -np.inf], np.nan).fillna(-999.25)
-
-    units = [get_unit_flexible(c) or "" for c in selected_columns]
-
+    curve_export_config = curve_export_config or {}
+    names, units, _ = build_export_metadata(
+        selected_columns,
+        curve_export_config
+    )
     output = io.StringIO()
 
     # ROW 1: CURVE NAMES
-    output.write(",".join(selected_columns) + "\n")
+    output.write(",".join(names) + "\n")
 
     # ROW 2: UNITS
     output.write(",".join(units) + "\n")
@@ -525,8 +693,17 @@ def export_csv_metadata_sheet(df, selected_columns):
 # -----------------------------
 # EXCEL
 # -----------------------------
-def export_excel_separate_row(df, selected_columns):
-    units = [get_unit_flexible(c) or "" for c in selected_columns]
+def export_excel_separate_row(
+    df,
+    selected_columns,
+    curve_export_config=None
+):
+    curve_export_config = curve_export_config or {}
+
+    names, units, _ = build_export_metadata(
+        selected_columns,
+        curve_export_config
+    )
 
     df_clean = df[selected_columns].copy()
     df_clean = df_clean.replace([np.inf, -np.inf], np.nan).fillna(-999.25)
@@ -534,14 +711,18 @@ def export_excel_separate_row(df, selected_columns):
     buffer = BytesIO()
 
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
-        pd.DataFrame([selected_columns]).to_excel(writer, index=False, header=False, sheet_name="DATA")
+        pd.DataFrame([names]).to_excel(writer, index=False, header=False, sheet_name="DATA")
         pd.DataFrame([units]).to_excel(writer, index=False, header=False, sheet_name="DATA", startrow=1)
 
         df_clean.to_excel(writer, index=False, header=False, sheet_name="DATA", startrow=2)
 
     return buffer.getvalue()
 
-def export_excel_inline(df, selected_columns):
+def export_excel_inline(
+    df,
+    selected_columns,
+    curve_export_config=None
+):
     """
     Excel export with inline unit:
     GR (gAPI), RHOB (g/cm3), etc.
@@ -551,16 +732,20 @@ def export_excel_inline(df, selected_columns):
 
     # safety clean
     df_clean = df_clean.replace([np.inf, -np.inf], np.nan).fillna(-999.25)
-
-    # build column names with units
+    curve_export_config = curve_export_config or {}
     new_columns = []
     for col in selected_columns:
-        unit = get_unit_flexible(col) or ""
-        if unit:
-            new_columns.append(f"{col} ({unit})")
+        cfg = curve_export_config.get(col, {})
+        export_name = cfg.get("name", col)
+        export_unit = cfg.get("unit", "")
+        if export_unit:
+            new_columns.append(
+                f"{export_name} ({export_unit})"
+            )
         else:
-            new_columns.append(col)
-
+            new_columns.append(
+                export_name
+            )
     df_clean.columns = new_columns
 
     buffer = BytesIO()
@@ -574,20 +759,26 @@ def export_excel_inline(df, selected_columns):
 
     return buffer.getvalue()
 
-def export_excel_metadata_sheet(df, selected_columns):
-    """
-    Excel export with metadata sheet (Curve + Unit)
-    """
+def export_excel_metadata_sheet(
+    df,
+    selected_columns,
+    curve_export_config=None
+):
 
     df_clean = df[selected_columns].copy()
 
     # safety clean
     df_clean = df_clean.replace([np.inf, -np.inf], np.nan).fillna(-999.25)
+    curve_export_config = curve_export_config or {}
+    names, units, descrs = build_export_metadata(
+        selected_columns,
+        curve_export_config
+    )
 
-    # build unit table
     meta_df = pd.DataFrame({
-        "Curve": selected_columns,
-        "Unit": [get_unit_flexible(col) or "" for col in selected_columns]
+        "Curve": names,
+        "Unit": units,
+        "Description": descrs
     })
 
     buffer = BytesIO()
@@ -661,6 +852,55 @@ def render_fields(fields, default_well, well_override, cols=2):
                 "value": value_input,
                 "unit": unit_input
             }
+
+def build_curve_editor_table(
+    selected_columns,
+    curve_info,
+    curve_unit_map
+):
+
+    rows = []
+    for col in selected_columns:
+        default_unit = (
+            curve_unit_map.get(col)
+            or curve_info.get(col, {}).get("unit")
+            or get_unit_flexible(col)
+            or ""
+        )
+
+
+        default_descr = (
+            curve_info
+            .get(col, {})
+            .get("descr", "")
+        )
+
+
+        if not default_descr:
+            curves_df = get_meta("curves_df")
+            if isinstance(curves_df, pd.DataFrame):
+                match = curves_df[
+                    curves_df["Mnemonic"]
+                    .astype(str)
+                    .str.upper()
+                    ==
+                    str(col).upper()
+                ]
+
+                if not match.empty:
+                    default_descr = (
+                        match.iloc[0]["Description"]
+                    )
+
+        rows.append({
+            "Original": col,
+            "Export Name": col,
+            "Unit": default_unit,
+            "Description": str(default_descr).strip()
+
+        })
+
+    return pd.DataFrame(rows)
 
 def export_data(df):
     """
@@ -741,18 +981,45 @@ def export_data(df):
         default=df_export.columns.tolist()
     )
 
+    curve_info = get_meta("curve_info") or {}
+    curve_unit_map = get_meta("curve_unit_map") or {}
+
+    curve_export_config = {}
+
     if not selected_columns:
         st.warning("Select at least one column")
         return
 
+    with st.expander(
+        "✏️ Edit Curve Names / Units / Description", expanded=False):
+        curve_table = build_curve_editor_table(
+            selected_columns,
+            curve_info,
+            curve_unit_map
+        )
+        edited_curve_table = st.data_editor(
+            curve_table,
+            use_container_width=True,
+            height=450,
+            column_config={
+                "Original": st.column_config.TextColumn(disabled=True),
+                "Export Name": st.column_config.TextColumn(help="LAS curve mnemonic"),
+                "Unit": st.column_config.TextColumn(help="Leave empty for no unit"),
+                "Description": st.column_config.TextColumn(help="Leave empty for blank description")
+            },
+            hide_index=True
+        )
+        for _, row in edited_curve_table.iterrows():
+            curve_export_config[row["Original"]] = {
+                "name":str(row["Export Name"]).strip(),
+                "unit":str(row["Unit"]).strip(),
+                "descr":str(row["Description"]).strip()
+            }
     df_selected = df_export[selected_columns]
-
     df_selected = df_export[selected_columns].copy()
 
-    # 🔥 FIX: ensure depth is column
     if df_selected.index.name:
         depth_name = df_selected.index.name
-
         if depth_name not in df_selected.columns:
             df_selected = df_selected.reset_index()
             selected_columns = [depth_name] + selected_columns
@@ -782,25 +1049,21 @@ def export_data(df):
     if export_format == "LAS":
 
         st.markdown("### 🧾 WELL Metadata Editor")
-
         las_obj = get_meta("las")
+        uploaded_well_info = get_meta("well_info") or {}
 
-        default_well = {}
-        if las_obj:
-            for item in las_obj.well:
-                default_well[item.mnemonic.upper()] = str(item.value or "")
+        default_well = build_default_well_metadata()
 
         # =========================
         # GROUPED UI
         # =========================
-
         with st.expander("🏢 Basic Info", expanded=True):
             render_fields(["COMPANY", "WELL NAME", "FIELD", "LOCATION", "DATE"],
                           default_well=default_well,
                           well_override=well_override)
 
         with st.expander("🌍 Geography"):
-            render_fields(["LATITUDE", "LONGITUDE", "COUNTY", "STATE", "PROVINCE", "COUNTRY"],
+            render_fields(["LATITUDE", "LONGITUDE", "STATE", "PROVINCE", "COUNTRY"],
                           default_well=default_well,
                           well_override=well_override)
 
@@ -851,35 +1114,50 @@ def export_data(df):
         use_container_width=True
     ):
         if export_format == "LAS":
-            st.session_state["export_file"] = build_las_file(df_selected, selected_columns, well_override=well_override)
+
+            las_text = build_las_file(
+                df_selected,
+                selected_columns,
+                well_override=well_override,
+                curve_export_config=curve_export_config
+            )
+
+            if las_text is not None:
+                st.session_state["export_file"] = las_text
+                st.session_state["export_name"] = file_name_input + ".las"
+            else:
+                st.session_state.pop("export_file", None)
             st.session_state["export_name"] = file_name_input + ".las"
 
         elif export_format == "CSV":
 
             if unit_style == "inline":
-                st.session_state["export_file"] = export_csv_inline(df_selected, selected_columns)
+                st.session_state["export_file"] = export_csv_inline(df_selected, selected_columns, curve_export_config)
 
             elif unit_style == "separate row":
-                st.session_state["export_file"] = export_csv_separate_row(df_selected, selected_columns)
+                st.session_state["export_file"] = export_csv_separate_row(df_selected, selected_columns, curve_export_config)
             st.session_state["export_name"] = file_name_input + ".csv"
 
         elif export_format == "Excel":
 
             if unit_style == "inline":
-                st.session_state["export_file"] = export_excel_inline(df_selected, selected_columns)
+                st.session_state["export_file"] = export_excel_inline(df_selected, selected_columns, curve_export_config)
 
             elif unit_style == "separate row":
-                st.session_state["export_file"] = export_excel_separate_row(df_selected, selected_columns)
+                st.session_state["export_file"] = export_excel_separate_row(df_selected, selected_columns, curve_export_config)
 
             else:
-                st.session_state["export_file"] = export_excel_metadata_sheet(df_selected, selected_columns)
+                st.session_state["export_file"] = export_excel_metadata_sheet(df_selected, selected_columns, curve_export_config)
             st.session_state["export_name"] = file_name_input + ".xlsx"
 
         st.success("File ready for download")
     # =====================================================
     # Download button appears only after prepare
     # =====================================================
-    if "export_file" in st.session_state:
+    if (
+        "export_file" in st.session_state
+        and st.session_state["export_file"] is not None
+    ):
         st.download_button(
             "Download file",
             st.session_state["export_file"],

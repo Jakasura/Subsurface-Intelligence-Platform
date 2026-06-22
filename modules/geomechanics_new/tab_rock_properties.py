@@ -44,7 +44,7 @@ def render_rock_properties():
 
     df["Depth_m"] = depth_m
     df = df.sort_values("Depth_m").reset_index(drop=True)
-    add_column("Depth_m", depth_m, source="geomechanics", overwrite=True)
+    add_column("Depth_m", depth_m, source="geomechanics", overwrite=True, unit="m")
    
     # ------------------------------------------------
     # LOG SELECTION

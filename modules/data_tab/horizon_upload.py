@@ -1,39 +1,76 @@
 import streamlit as st
 import pandas as pd
 import os
+import io
 
 from .horizon_cloud_loader import render_cloud_horizon_uploader
 
 DEFAULT_HORIZON_COLORS = [
-    "#FF4B4B",
-    "#3B82F6",
-    "#22C55E",
-    "#F59E0B",
-    "#A855F7",
-    "#EC4899",
-    "#06B6D4",
-    "#84CC16",
-    "#14B8A6",
-    "#EF4444"
+
+    "#E6194B",
+    "#3CB44B",
+    "#FFE119",
+    "#4363D8",
+    "#F58231",
+    "#911EB4",
+    "#46F0F0",
+    "#F032E6",
+    "#BCF60C",
+    "#FABEBE",
+
+    "#008080",
+    "#E6BEFF",
+    "#9A6324",
+    "#FFFAC8",
+    "#800000",
+    "#AAFFC3",
+    "#808000",
+    "#FFD8B1",
+    "#000075",
+    "#808080",
+
+    "#FF6B6B",
+    "#4ECDC4",
+    "#45B7D1",
+    "#96CEB4",
+    "#FFEEAD",
+    "#D4A5A5",
+    "#9B59B6",
+    "#3498DB",
+    "#1ABC9C",
+    "#F39C12",
+
+    "#E74C3C",
+    "#2ECC71",
+    "#34495E",
+    "#16A085",
+    "#27AE60",
+    "#2980B9",
+    "#8E44AD",
+    "#D35400",
+    "#C0392B",
+    "#7F8C8D",
 ]
 
 def detect_horizon_dimension(df):
 
-    if not all(
-        c in df.columns
-        for c in [
-            "INLINE",
-            "CROSSLINE",
-            "TWT_MS"
-        ]
-    ):
+    required = [
+        "INLINE",
+        "CROSSLINE",
+        "TWT_MS"
+    ]
+
+    if not all(c in df.columns for c in required):
         return "UNKNOWN"
 
     n_il = df["INLINE"].nunique()
     n_xl = df["CROSSLINE"].nunique()
 
-    # hanya satu inline atau satu crossline
+    n_points = len(df)
     if n_il <= 1 or n_xl <= 1:
+        return "2D"
+
+    if n_points < 5 * min(n_il, n_xl):
         return "2D"
 
     return "3D"
@@ -47,27 +84,18 @@ def load_horizon_file(file):
         return None
 
     file.seek(0)
-
     try:
 
-        content = file.read().decode(
-            "utf-8",
-            errors="ignore"
-        )
-
+        content = file.read().decode("utf-8", errors="ignore")
         lines = [
             l.strip()
             for l in content.splitlines()
             if l.strip()
         ]
 
-        # cari baris header
         header_idx = None
-
         for i, line in enumerate(lines):
-
             upper = line.upper()
-
             if (
                 "INLINE" in upper
                 and (
@@ -84,20 +112,14 @@ def load_horizon_file(file):
                 "Cannot find INLINE/CROSSLINE header"
             )
 
-        import io
-
-        text = "\n".join(
-            lines[header_idx:]
-        )
-
+        text = "\n".join(lines[header_idx:])
         df = pd.read_csv(
             io.StringIO(text),
             sep=r"\s+|,|;",
             engine="python"
         )
 
-        df.columns = (
-            df.columns
+        df.columns = (df.columns
             .str.strip()
             .str.upper()
         )
@@ -110,10 +132,7 @@ def load_horizon_file(file):
             "TWT": "TWT_MS"
         }
 
-        df = df.rename(
-            columns=rename_map
-        )
-
+        df = df.rename(columns=rename_map)
         for col in [
             "INLINE",
             "CROSSLINE",
@@ -121,19 +140,12 @@ def load_horizon_file(file):
         ]:
 
             if col in df.columns:
-
-                df[col] = pd.to_numeric(
-                    df[col],
-                    errors="coerce"
-                )
+                df[col] = pd.to_numeric(df[col], errors="coerce")
 
         return df
 
     except Exception as e:
-
-        st.error(
-            f"Failed reading {file.name}: {e}"
-        )
+        st.error(f"Failed reading {file.name}: {e}")
 
         return None
 
@@ -202,13 +214,8 @@ def render_horizon_upload():
                 "dimension": dimension
             }
 
-        st.session_state["horizon_pending"] = (
-            horizon_pending
-        )
-    horizon_pending = st.session_state.get(
-        "horizon_pending",
-        {}
-    )
+        st.session_state["horizon_pending"] = (horizon_pending)
+    horizon_pending = st.session_state.get("horizon_pending", {})
     if not horizon_pending:
         return
 
@@ -237,35 +244,23 @@ def render_horizon_upload():
         use_container_width=True,
         key="horizon_editor",
         column_config={
-
-            "File": st.column_config.TextColumn(
-                disabled=True
-            ),
-
+            "File": st.column_config.TextColumn(disabled=True),
             "Name": st.column_config.TextColumn(),
-
             "Dimension": st.column_config.SelectboxColumn(
                 options=[
                     "2D",
                     "3D"
                 ]
             ),
-
             "Color": st.column_config.TextColumn()
         }
 
     )
     for _, row in edited_table.iterrows():
         key = row["File"]
-        horizon_pending[key]["display_name"] = (
-            row["Name"]
-        )
-        horizon_pending[key]["color"] = (
-            row["Color"]
-        )
-        horizon_pending[key]["dimension"] = (
-            row["Dimension"]
-        )
+        horizon_pending[key]["display_name"] = (row["Name"])
+        horizon_pending[key]["color"] = (row["Color"])
+        horizon_pending[key]["dimension"] = (row["Dimension"])
 
     st.markdown("### 🎨 Horizon Colors")
     for key, item in horizon_pending.items():
@@ -282,17 +277,11 @@ def render_horizon_upload():
             for item in horizon_pending.values()
         ]
 
-        selected_horizon = st.selectbox(
-            "Preview Horizon",
-            preview_names
-        )
-
+        selected_horizon = st.selectbox("Preview Horizon", preview_names)
         selected_info = None
 
         for item in horizon_pending.values():
-
             if item["display_name"] == selected_horizon:
-
                 selected_info = item
                 break
 
@@ -327,10 +316,7 @@ def render_horizon_upload():
                 else project_horizons_3d
             )
 
-            target[
-                item["display_name"]
-            ] = {
-
+            target[item["display_name"]] = {
                 "data": item["data"],
                 "color": item["color"],
                 "dimension": item["dimension"]

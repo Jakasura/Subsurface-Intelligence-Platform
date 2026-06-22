@@ -614,7 +614,7 @@ def get_log_df(depth_col: Optional[str] = None) -> pd.DataFrame:
 
 
 # =========================================================
-# LOAD LAS DATA
+# LOAD WELL DATA
 # =========================================================
 def load_las_to_state(
     df: pd.DataFrame,
@@ -644,12 +644,76 @@ def load_las_to_state(
     state["meta"]["encoding"] = encoding
     state["meta"]["las"] = las_obj
     state["meta"]["well_info"] = well_info or {}
-    state["meta"]["curves_df"] = curves_df.copy() if isinstance(curves_df, pd.DataFrame) else pd.DataFrame()
-    state["meta"]["curve_unit_map"] = curve_unit_map or {}
-    # state["meta"]["depth_column"] = depth_col
+    if isinstance(curves_df, pd.DataFrame):
+        curves_df = curves_df.copy()
+        required_cols = [
+            "Mnemonic",
+            "Unit",
+            "Description"
+        ]
 
+        for col in required_cols:
+            if col not in curves_df.columns:
+                curves_df[col] = ""
+
+        curves_df = curves_df[required_cols]
+        curves_df["Mnemonic"] = (
+            curves_df["Mnemonic"]
+            .astype(str)
+            .str.strip()
+        )
+
+        curves_df["Unit"] = (
+            curves_df["Unit"]
+            .fillna("")
+            .astype(str)
+            .str.strip()
+        )
+
+        curves_df["Description"] = (
+            curves_df["Description"]
+            .fillna("")
+            .astype(str)
+            .replace(
+                {
+                    "nan":"",
+                    "None":""
+                }
+            )
+            .str.strip()
+        )
+    else:
+        curves_df = pd.DataFrame(
+            columns=[
+                "Mnemonic",
+                "Unit",
+                "Description"
+            ]
+        )
+
+    state["meta"]["curves_df"] = curves_df.copy()
+    curve_info = {}
+    for _, row in curves_df.iterrows():
+        mnemonic = str(
+            row["Mnemonic"]
+        ).strip()
+
+        if not mnemonic:
+            continue
+
+        curve_info[mnemonic] = {
+            "unit": str(
+                row.get("Unit", "")
+            ).strip(),
+
+            "descr": str(
+                row.get("Description", "")
+            ).strip()
+        }
+
+    state["meta"]["curve_info"] = curve_info
+    state["meta"]["curve_unit_map"] = (curve_unit_map or {})
     df = _deduplicate_columns(df)
-
     depth_col = detect_depth_column(df)
 
     if depth_col:
@@ -671,7 +735,6 @@ def load_las_to_state(
 
     state["registry"]["columns_added"] = list(df.columns)
     state["registry"]["column_sources"] = {col: source for col in df.columns}
-    # state["registry"]["column_groups"]["uploaded"] = list(df.columns)
     state["registry"]["column_groups"]["petrophysics"] = []
     state["registry"]["column_groups"]["rock_physics"] = []
     state["registry"]["column_groups"]["geomechanics"] = []

@@ -76,13 +76,27 @@ def load_well_preview(path):
         ])
 
         metadata = {
-            "Well Name":get_well_value(las, "WELL"),
-            "Company":get_well_value(las,"COMP"),
-            "Field":get_well_value(las, "FLD"),
-            "Location":get_well_value(las, "LOC"),
-            "Country":get_well_value(las, "CTRY"),
-            "Latitude":get_well_value(las, "LATI"),
-            "Longitude":get_well_value(las, "LONG")
+            "Well Name": clean_well_info_value(
+                get_well_value(las, "WELL")
+            ),
+            "Company": clean_well_info_value(
+                get_well_value(las, "COMP")
+            ),
+            "Field": clean_well_info_value(
+                get_well_value(las, "FLD")
+            ),
+            "Location": clean_well_info_value(
+                get_well_value(las, "LOC")
+            ),
+            "Country": clean_well_info_value(
+                get_well_value(las, "CTRY")
+            ),
+            "Latitude": clean_well_info_value(
+                get_well_value(las, "LATI")
+            ),
+            "Longitude": clean_well_info_value(
+                get_well_value(las, "LONG")
+            )
         }
         return (
             df,
@@ -227,6 +241,18 @@ def load_project_well_to_state(
             str(row["Curve"]).upper()
         ] = row["Unit"]
 
+    edited_curve_df["Description"] = (
+        edited_curve_df["Description"]
+        .fillna("")
+        .astype(str)
+        .replace(
+            {
+                "nan":"",
+                "None":""
+            }
+        )
+        .str.strip()
+    )
     curves_final=pd.DataFrame({
         "Mnemonic":
             edited_curve_df.loc[
@@ -251,7 +277,6 @@ def load_project_well_to_state(
     # =====================================================
     # STATE
     # =====================================================
-
     load_las_to_state(
         df=df,
         las_obj=las,
@@ -264,15 +289,9 @@ def load_project_well_to_state(
         curve_unit_map=curve_unit_map
     )
 
-
     return df, curves_final
 
 def _load_las_from_path(path):
-
-    """
-    replicate behaviour of LAS uploader tab
-    """
-
     with open(path, "rb") as f:
         raw = f.read()
     uploaded_like = BytesIO(raw)
@@ -290,14 +309,30 @@ def _load_las_from_path(path):
     # WELL INFO
     # ============================
     well_info_data = {
-        "Well Name": get_well_value(las, "WELL"),
-        "Company": get_well_value(las, "COMP"),
-        "Field": get_well_value(las, "FLD"),
-        "Location": get_well_value(las, "LOC"),
-        "Country": get_well_value(las, "CTRY"),
-        "Date": get_well_value(las, "DATE"),
-        "Latitude": get_well_value(las, "LATI"),
-        "Longitude": get_well_value(las, "LONG"),
+        "Well Name": clean_well_info_value(
+            get_well_value(las, "WELL")
+        ),
+        "Company": clean_well_info_value(
+            get_well_value(las, "COMP")
+        ),
+        "Field": clean_well_info_value(
+            get_well_value(las, "FLD")
+        ),
+        "Location": clean_well_info_value(
+            get_well_value(las, "LOC")
+        ),
+        "Country": clean_well_info_value(
+            get_well_value(las, "CTRY")
+        ),
+        "Date": clean_well_info_value(
+            get_well_value(las, "DATE")
+        ),
+        "Latitude": clean_well_info_value(
+            get_well_value(las, "LATI")
+        ),
+        "Longitude": clean_well_info_value(
+            get_well_value(las, "LONG")
+        ),
     }
 
     # ============================
@@ -365,6 +400,8 @@ def render_file_selector(scan_result):
     if df.empty:
         st.warning("No supported files detected")
         return
+    if "project_horizon_detect" not in st.session_state:
+        st.session_state["project_horizon_detect"] = {}
 
     col1, col2 = st.columns(2)
     # =====================
@@ -466,41 +503,24 @@ def render_file_selector(scan_result):
             key=f"country_{selected_well}"
         )
 
-        # if not curves_df.empty:
-        #     curve_editor_df = pd.DataFrame({
-        #         "Include":True,
-        #         "Original Curve":curves_df["Mnemonic"],
-        #         "Curve":curves_df["Mnemonic"],
-        #         "Unit":curves_df["Unit"].fillna(""),
-        #         "Description":curves_df["Description"].fillna("")
-        #     })
-
-        #     edited_curve_df = st.data_editor(
-        #         curve_editor_df,
-        #         column_config={"Original Curve": st.column_config.TextColumn(disabled=True)
-        #         },
-        #         use_container_width=True,
-        #         hide_index=True,
-        #         num_rows="fixed",
-        #         key=f"curve_editor_{selected_well}"
-        #     )
-
-        #     curve_summary_df = build_curve_summary_from_editor(preview_df, edited_curve_df)
-
-        # else:
-        #     edited_curve_df = pd.DataFrame()
-
         curve_summary_df = pd.DataFrame()
         edited_curve_df = pd.DataFrame()
 
         if not curves_df.empty:
-
             curve_editor_df = pd.DataFrame({
                 "Include": True,
-                "Original Curve": curves_df["Mnemonic"],
-                "Curve": curves_df["Mnemonic"],
-                "Unit": curves_df["Unit"].fillna(""),
-                "Description": curves_df["Description"].fillna("")
+                "Original Curve":
+                    curves_df["Mnemonic"].astype(str),
+                "Curve":
+                    curves_df["Mnemonic"].astype(str),
+                "Unit":
+                    curves_df["Unit"]
+                    .fillna("")
+                    .astype(str),
+                "Description":
+                    curves_df["Description"]
+                    .fillna("")
+                    .astype(str)
             })
 
             edited_curve_df = st.data_editor(
@@ -534,18 +554,19 @@ def render_file_selector(scan_result):
                 st.info("No curve summary available")
 
         st.session_state["project_well_config"] = {
-            "path":selected_path,
-            "encoding":encoding,
+            "path": selected_path,
+            "encoding": encoding,
             "metadata": {
-                "Well Name":well_name,
-                "Company":company,
-                "Field":field,
-                "Location":location,
-                "Country":country,
-                "Latitude":latitude,
-                "Longitude":longitude
-            }, 
-            "curve_editor": edited_curve_df}
+                "Well Name": clean_well_info_value(well_name),
+                "Company": clean_well_info_value(company),
+                "Field": clean_well_info_value(field),
+                "Location": clean_well_info_value(location),
+                "Country": clean_well_info_value(country),
+                "Latitude": clean_well_info_value(latitude),
+                "Longitude": clean_well_info_value(longitude)
+            },
+            "curve_editor": edited_curve_df
+        }
 
     # =====================
     # Trajectory
@@ -618,20 +639,34 @@ def render_file_selector(scan_result):
         )
 
         if selected_horizon:
-
             st.markdown("### Horizon Settings")
             horizon_config = {}
-            for i, hfile in enumerate(
-                selected_horizon
-            ):
-
-                default_name = (
-                    Path(hfile).stem
+            for i, hfile in enumerate(selected_horizon):
+                path = (horizon_files[ horizon_files.file == hfile]
+                    .path
+                    .values[0]
                 )
-
-                col_a, col_b, col_c = (
-                    st.columns([3,1,1])
+                
+                detected_dimension = (
+                    st.session_state["project_horizon_detect"
+                    ].get(path)
                 )
+                if detected_dimension is None:
+                    try:
+                        with open(path, "rb") as f:
+                            raw = BytesIO(f.read())
+
+                        raw.name = Path(path).name
+                        df_h_preview = (load_horizon_file(raw))
+                        if df_h_preview is not None:
+                            detected_dimension = (detect_horizon_dimension(df_h_preview))
+                        else:
+                            detected_dimension = "3D"
+                    except Exception:
+                        detected_dimension = "3D"
+                    st.session_state["project_horizon_detect"][path] = detected_dimension
+                default_name = Path(hfile).stem
+                col_a, col_b, col_c = (st.columns([3,1,1]))
 
                 with col_a:
                     display_name = st.text_input(
@@ -640,13 +675,12 @@ def render_file_selector(scan_result):
                         key=f"hname_{hfile}"
                     )
 
+                    st.caption(f"🤖 Auto-detected: "f"{detected_dimension}")
                 with col_b:
                     color = st.color_picker(
                         "Color",
                         value=DEFAULT_HORIZON_COLORS[
-                            i % len(
-                                DEFAULT_HORIZON_COLORS
-                            )
+                            i % len(DEFAULT_HORIZON_COLORS)
                         ],
                         key=f"hcolor_{hfile}"
                     )
@@ -655,21 +689,22 @@ def render_file_selector(scan_result):
                     dimension = st.selectbox(
                         "Type",
                         ["2D", "3D"],
+                        index=(0 if detected_dimension == "2D" else 1),
+                        help=(
+                            "Automatically detected "
+                            "from horizon geometry"
+                        ),
                         key=f"hdim_{hfile}"
                     )
 
                 horizon_config[hfile] = {
-                    "display_name":
-                    display_name,
-                    "color":
-                    color,
-                    "dimension":
-                    dimension
+                    "display_name":display_name,
+                    "color":color,
+                    "dimension":dimension,
+                    "auto_detected":detected_dimension
                 }
 
-            st.session_state[
-                "project_horizon_config"
-            ] = horizon_config
+            st.session_state["project_horizon_config"] = horizon_config
 
     # =====================
     # Fault
@@ -690,8 +725,6 @@ def render_file_selector(scan_result):
         # Well
         # ---------------------
         if selected_well != "None":
-
-
             well_path = (
                 well_files[
                     well_files.file == selected_well
@@ -700,27 +733,10 @@ def render_file_selector(scan_result):
                 .values[0]
             )
 
-
-            config = st.session_state.get(
-                "project_well_config",
-                {}
-            )
-
-
-            edited_curve_df = config.get(
-                "curve_editor"
-            )
-
-
-            metadata = config.get(
-                "metadata"
-            )
-
-
-
+            config = st.session_state.get("project_well_config", {})
+            edited_curve_df = config.get("curve_editor")
+            metadata = config.get("metadata")
             if edited_curve_df is not None:
-
-
                 df_loaded, curves_loaded = (
                     load_project_well_to_state(
                         well_path,
@@ -729,23 +745,10 @@ def render_file_selector(scan_result):
                     )
                 )
 
-
-                st.success(
-                    f"✅ Well loaded: {selected_well}"
-                )
-
-
-                st.dataframe(
-                    curves_loaded,
-                    use_container_width=True
-                )
-
-
+                st.success(f"✅ Well loaded: {selected_well}")
+                st.dataframe(curves_loaded,use_container_width=True)
             else:
-
-                st.warning(
-                    "Curve editor configuration missing"
-                )
+                st.warning("Curve editor configuration missing")
 
         # ---------------------
         # Trajectory

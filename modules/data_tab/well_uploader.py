@@ -30,9 +30,7 @@ def build_curve_summary_from_editor(
 
         if original_curve not in preview_df.columns:
             continue
-
         series = preview_df[original_curve]
-
         summary_rows.append({
             "Mnemonic": curve_name,
             "Unit": row["Unit"],
@@ -110,35 +108,69 @@ def read_las_with_fallback(uploaded_file):
 
 def detect_depth_column(df):
 
-    candidates = [
-        "DEPTH",
-        "DEPT",
-        "MD",
-        "TVD",
-        "TVDSS"
-    ]
-
-    # check columns
-    for c in df.columns:
-        if str(c).upper() in candidates:
-            return c
-
-    # check index
     if df.index.name:
-        if str(df.index.name).upper() in candidates:
+
+        if str(df.index.name).upper() in {
+            "DEPTH",
+            "DEPT",
+            "MD",
+            "TVD",
+            "TVDSS"
+        }:
             return df.index.name
+
+    for col in df.columns:
+
+        if str(col).upper() in {
+            "DEPTH",
+            "DEPT",
+            "MD",
+            "TVD",
+            "TVDSS"
+        }:
+            return col
 
     return None
 
-def get_well_value(las_obj, key, default="Unknown"):
+def get_well_value(
+    las_obj,
+    key,
+    default="-"
+):
     try:
-        item = getattr(las_obj.well, key, None)
+        item = getattr(
+            las_obj.well,
+            key,
+            None
+        )
+
         if item is None:
             return default
+
         value = item.value
-        if value is None or str(value).strip() == "":
+
+        if value is None:
             return default
+
+        value = str(value).strip()
+
+        invalid_values = {
+            "",
+            "nan",
+            "none",
+            "null",
+            "<na>",
+            "n/a",
+            "</div>",
+            "<div>",
+            "unknown"
+        }
+
+        if value.lower() in invalid_values:
+            return default
+
         return value
+
     except Exception:
         return default
 
@@ -146,18 +178,12 @@ def get_well_value(las_obj, key, default="Unknown"):
 # EXCEL / CSV Helper Functions
 # ===============================
 def read_table_file(uploaded_file):
-
     ext = Path(uploaded_file.name).suffix.lower()
-
     if ext == ".csv":
         return pd.read_csv(uploaded_file)
-
     elif ext in [".xlsx", ".xls"]:
         return pd.read_excel(uploaded_file)
-
-    raise ValueError(
-        f"Unsupported file format: {ext}"
-    )
+    raise ValueError(f"Unsupported file format: {ext}")
 
 def parse_excel_headers(df):
 
@@ -166,27 +192,20 @@ def parse_excel_headers(df):
     curve_desc_map = {}
 
     for col in df.columns:
-
         original = str(col).strip()
-
         match = re.match(
             r"^(.*?)\s*\((.*?)\)$",
             original
         )
 
         if match:
-
             curve = match.group(1).strip()
             unit = match.group(2).strip()
-
             rename_map[original] = curve
             curve_unit_map[curve.upper()] = unit
-
         else:
-
             rename_map[original] = original
             curve_unit_map[original.upper()] = ""
-
     df = df.rename(columns=rename_map)
 
     return df, curve_unit_map, curve_desc_map
@@ -199,44 +218,27 @@ def build_curves_from_dataframe(
 
     curve_unit_map = curve_unit_map or {}
     curve_desc_map = curve_desc_map or {}
-
     curves = []
 
     for col in df.columns:
-
         curves.append({
             "Mnemonic": col,
-            "Unit": curve_unit_map.get(
-                col.upper(),
-                ""
-            ),
-            "Description": curve_desc_map.get(
-                col.upper(),
-                ""
-            ),
-            "Min": (
-                df[col].min()
-                if pd.api.types.is_numeric_dtype(df[col])
-                else None
-            ),
-            "Max": (
-                df[col].max()
-                if pd.api.types.is_numeric_dtype(df[col])
-                else None
+            "Unit": curve_unit_map.get(col.upper(), ""),
+            "Description": curve_desc_map.get(col.upper(), ""),
+            "Min": (df[col].min() if pd.api.types.is_numeric_dtype(df[col]) else None),
+            "Max": (df[col].max() if pd.api.types.is_numeric_dtype(df[col]) else None
             ),
         })
 
     return pd.DataFrame(curves)
 
-def clean_well_info_value(value, fallback="-"):
-    """
-    Clean invalid well info values.
-    """
-
+def clean_well_info_value(
+    value,
+    fallback="-"
+):
     if value is None:
         return fallback
 
-    # pandas NA / numpy nan
     try:
         if pd.isna(value):
             return fallback
@@ -252,7 +254,10 @@ def clean_well_info_value(value, fallback="-"):
         "null",
         "<na>",
         "n/a",
-        "</div>"
+        "</div>",
+        "<div>",
+        "unknown",
+        "undefined"
     }
 
     if value.lower() in invalid_values:
@@ -267,7 +272,6 @@ def apply_curve_selection(df, curve_editor_df):
         "Original Curve"
     ].tolist()
 
-    # pastikan curve ada
     selected_curves = [
         c for c in selected_curves
         if c in df.columns
@@ -288,7 +292,6 @@ def render_well_upload():
         )
 
         if source == "Local Upload":
-
             uploaded_files = st.file_uploader(
                 "Upload LAS File",
                 type=["las", "LAS"],
@@ -297,56 +300,28 @@ def render_well_upload():
             )
 
         else:
-
             uploaded_files = render_cloud_uploader(
                 supported_formats=["las"],
                 key_prefix="las_cloud"
             )
 
         if uploaded_files:
-
             for uploaded_las_file in uploaded_files:
-
                 try:
-
                     st.divider()
-
-                    st.markdown(
-                        f"## 📄 {uploaded_las_file.name}"
-                    )
-
-                    las, used_encoding = read_las_with_fallback(
-                        uploaded_las_file
-                    )
-
+                    st.markdown(f"## 📄 {uploaded_las_file.name}")
+                    las, used_encoding = read_las_with_fallback(uploaded_las_file)
                     df_full = las.df().reset_index(drop=False)
-
                     if len(df_full.columns) > 0:
-
-                        df_full.rename(
-                            columns={
-                                df_full.columns[0]: "DEPTH"
-                            },
-                            inplace=True
-                        )
-
-                    df_full = (
-                        df_full.loc[
-                            :,
-                            ~df_full.columns.duplicated()
-                        ]
-                        .copy()
-                    )
+                        df_full.rename(columns={df_full.columns[0]: "DEPTH"}, inplace=True)
+                    df_full = (df_full.loc[:, ~df_full.columns.duplicated()] .copy())
 
                     # ==========================================
                     # WELL INFO EDITOR
                     # ==========================================
                     st.markdown("### Well Metadata")
-
                     col1, col2, col3 = st.columns(3)
-
                     with col1:
-
                         well_name = st.text_input(
                             "Well Name",
                             value=get_well_value(
@@ -357,7 +332,6 @@ def render_well_upload():
                         )
 
                     with col2:
-
                         company = st.text_input(
                             "Company",
                             value=get_well_value(
@@ -368,7 +342,6 @@ def render_well_upload():
                         )
 
                     with col3:
-
                         field = st.text_input(
                             "Field",
                             value=get_well_value(
@@ -379,9 +352,7 @@ def render_well_upload():
                         )
 
                     col4, col5 = st.columns(2)
-
                     with col4:
-
                         latitude = st.text_input(
                             "Latitude",
                             value=get_well_value(
@@ -392,7 +363,6 @@ def render_well_upload():
                         )
 
                     with col5:
-
                         longitude = st.text_input(
                             "Longitude",
                             value=get_well_value(
@@ -449,10 +419,7 @@ def render_well_upload():
                     # ==========================================
                     # CURVE METADATA EDITOR
                     # ==========================================
-                    st.markdown(
-                        "### Curve Metadata Editor"
-                    )
-
+                    st.markdown("### Curve Metadata Editor")
                     curve_editor_df = curves_df[
                         [
                             "Mnemonic",
@@ -475,36 +442,46 @@ def render_well_upload():
                         key=f"curve_editor_{uploaded_las_file.name}"
                     )
 
+                    curve_summary_live = pd.DataFrame()
+
+                    for i, row in edited_curve_df.iterrows():
+                        if not row["Include"]:
+                            continue
+
+                        curve_name = str(row["Mnemonic"]).strip()
+                        original_curve = (curve_editor_df.iloc[i]["Mnemonic"])
+
+                        if original_curve not in df_full.columns:
+                            continue
+
+                        series = df_full[original_curve]
+
+                        curve_summary_live.loc[i, "Mnemonic"] = curve_name
+                        curve_summary_live.loc[i, "Unit"] = row["Unit"]
+                        curve_summary_live.loc[i, "Description"] = row["Description"]
+
+                        if pd.api.types.is_numeric_dtype(series):
+
+                            curve_summary_live.loc[i, "Min"] = series.min()
+                            curve_summary_live.loc[i, "Max"] = series.max()
+
                     # ==========================================
                     # DATA PREVIEW
                     # ==========================================
-                    with st.expander(
-                        "👁 Data Preview",
-                        expanded=False
-                    ):
-
-                        st.dataframe(
-                            df_full.head(100),
-                            use_container_width=True
-                        )
+                    with st.expander("👁 Data Preview", expanded=False):
+                        st.dataframe(df_full.head(100), use_container_width=True)
 
                     # ==========================================
                     # CURVE SUMMARY
                     # ==========================================
-                    with st.expander(
-                        "📊 LAS Curves Summary",
-                        expanded=False
-                    ):
-
+                    with st.expander("📊 Curves Summary",expanded=False):
                         st.dataframe(
-                            curves_df,
+                            curve_summary_live,
                             use_container_width=True,
                             height=300
                         )
 
-                    st.caption(
-                        f"Encoding detected: {used_encoding}"
-                    )
+                    st.caption(f"Encoding detected: {used_encoding}")
 
                     # ==========================================
                     # LOAD BUTTON
@@ -533,12 +510,9 @@ def render_well_upload():
                             .str.strip()
                         )
 
-                        duplicates = new_names[
-                            new_names.duplicated()
-                        ]
+                        duplicates = new_names[new_names.duplicated()]
 
                         if len(duplicates):
-
                             st.error(
                                 "Duplicate curve names detected: "
                                 + ", ".join(
@@ -552,28 +526,18 @@ def render_well_upload():
 
                         for i, row in edited_curve_df.iterrows():
 
-                            original_name = (
-                                curve_editor_df.iloc[i]["Mnemonic"]
-                            )
-
-                            new_name = str(
-                                row["Mnemonic"]
-                            ).strip()
+                            original_name = (curve_editor_df.iloc[i]["Mnemonic"])
+                            new_name = str(row["Mnemonic"]).strip()
 
                             if (
                                 original_name
                                 and new_name
                                 and original_name != new_name
                             ):
-                                rename_map[
-                                    original_name
-                                ] = new_name
+                                rename_map[original_name] = new_name
 
                         if rename_map:
-
-                            df_full = df_full.rename(
-                                columns=rename_map
-                            )
+                            df_full = df_full.rename(columns=rename_map)
 
                         # ======================================
                         # REMOVE UNUSED CURVES
@@ -586,10 +550,8 @@ def render_well_upload():
                             .tolist()
                         )
 
-                        # tambahkan DEPTH selalu
                         if "DEPTH" in df_full.columns:
                             selected_curve_names.append("DEPTH")
-
 
                         df_full = df_full[
                             [
@@ -598,23 +560,39 @@ def render_well_upload():
                             ]
                         ].copy()
 
+                        df_full = df_full.loc[:, ~df_full.columns.duplicated()]
+
+                        # ======================================
+                        # DEPTH AS INDEX + COLUMN
+                        # ======================================
+                        if "DEPTH" in df_full.columns:
+
+                            df_full["DEPTH"] = pd.to_numeric(df_full["DEPTH"], errors="coerce")
+                            df_full = df_full.dropna(subset=["DEPTH"])
+                            df_full = df_full.set_index("DEPTH", drop=False)
+                            df_full.index.name = "DEPTH"
+
                         curve_unit_map = {
 
-                            row["Mnemonic"].strip().upper():
-                            row["Unit"]
+                            str(row["Mnemonic"])
+                            .strip()
+                            .upper():
 
-                            for _, row
+                            str(row["Unit"])
+                            .strip()
+
+                            for _, row 
                             in edited_curve_df.iterrows()
 
+                            if row["Include"]
                         }
 
                         curves_df_final = pd.DataFrame({
-
                         "Mnemonic":
                             edited_curve_df.loc[
                                 edited_curve_df["Include"],
                                 "Mnemonic"
-                            ],
+                            ].astype(str).str.strip(),
 
                         "Unit":
                             edited_curve_df.loc[
@@ -630,53 +608,17 @@ def render_well_upload():
 
                         })
                         well_info_data = {
-
-                            "Well Name":
-                                clean_well_info_value(
-                                    well_name
-                                ),
-
-                            "Company":
-                                clean_well_info_value(
-                                    company
-                                ),
-
-                            "Field":
-                                clean_well_info_value(
-                                    field
-                                ),
-
-                            "Location":
-                                clean_well_info_value(
-                                    location
-                                ),
-
-                            "Country":
-                                clean_well_info_value(
-                                    country
-                                ),
-
-                            "Date":
-                                get_well_value(
-                                    las,
-                                    "DATE"
-                                ),
-
-                            "Latitude":
-                                clean_well_info_value(
-                                    latitude
-                                ),
-
-                            "Longitude":
-                                clean_well_info_value(
-                                    longitude
-                                ),
+                            "Well Name":clean_well_info_value(well_name),
+                            "Company":clean_well_info_value(company),
+                            "Field":clean_well_info_value(field),
+                            "Location":clean_well_info_value(location),
+                            "Country":clean_well_info_value(country),
+                            "Date":get_well_value(las, "DATE"),
+                            "Latitude":clean_well_info_value(latitude),
+                            "Longitude":clean_well_info_value(longitude),
                         }
 
-                        set_meta(
-                            "raw_df",
-                            df_full.copy(deep=True)
-                        )
+                        set_meta("raw_df", df_full.copy(deep=True))
 
                         load_las_to_state(
                             df=df_full,
@@ -695,70 +637,35 @@ def render_well_upload():
                                 curve_unit_map,
                         )
 
-                        st.success(
-                            f"✅ Loaded: "
-                            f"{uploaded_las_file.name}"
-                        )
-
+                        st.success(f"✅ Loaded: " f"{uploaded_las_file.name}")
                 except Exception as e:
-
-                    st.error(
-                        f"❌ Error reading LAS file: {str(e)}"
-                    )
+                    st.error(f"❌ Error reading LAS file: {str(e)}")
 
     # =====================================================
     # EXCEL TAB
     # =====================================================
     with tab_excel:
-
         st.subheader("Upload Excel / CSV Well Data")
         col1, col2, col3 = st.columns(3)
-
         with col1:
-            well_name = st.text_input(
-                "Well Name",
-                key="excel_well_name"
-            )
-
+            well_name = st.text_input("Well Name", key="excel_well_name")
         with col2:
-            field_name = st.text_input(
-                "Field",
-                key="excel_field_name"
-            )
-
+            field_name = st.text_input("Field", key="excel_field_name")
         with col3:
-            company_name = st.text_input(
-                "Company",
-                key="excel_company_name"
-            )
+            company_name = st.text_input("Company", key="excel_company_name")
 
         col4, col5 = st.columns(2)
-
         with col4:
-            latitude = st.text_input(
-                "Latitude",
-                key="excel_latitude"
-            )
-
+            latitude = st.text_input("Latitude", key="excel_latitude")
         with col5:
-            longitude = st.text_input(
-                "Longitude",
-                key="excel_longitude"
-            )
+            longitude = st.text_input("Longitude", key="excel_longitude")
 
         col6, col7 = st.columns(2)
 
         with col6:
-            location = st.text_input(
-                "Location",
-                key="excel_location"
-            )
-
+            location = st.text_input("Location", key="excel_location")
         with col7:
-            country = st.text_input(
-                "Country",
-                key="excel_country"
-            )
+            country = st.text_input("Country", key="excel_country")
 
         source_excel = st.radio(
             "Source",
@@ -768,7 +675,6 @@ def render_well_upload():
         )
 
         if source_excel == "Local Upload":
-
             uploaded_files = st.file_uploader(
                 "Upload Excel / CSV",
                 type=["xlsx", "xls", "csv"],
@@ -777,29 +683,14 @@ def render_well_upload():
             )
 
         else:
-
-            uploaded_files = (
-                render_excel_cloud_uploader()
-            )
+            uploaded_files = (render_excel_cloud_uploader())
 
         if uploaded_files:
-
             uploaded_file = uploaded_files
-
             try:
-
-                # ==================================
-                # READ DATA
-                # ==================================
                 df = read_table_file(uploaded_file)
+                df, curve_unit_map, curve_desc_map = (parse_excel_headers(df))
 
-                df, curve_unit_map, curve_desc_map = (
-                    parse_excel_headers(df)
-                )
-
-                # ==================================
-                # HANDLE COMMON NULL VALUES
-                # ==================================
                 NULL_VALUES = [
                     -999.25,
                     -999.250,
@@ -812,15 +703,9 @@ def render_well_upload():
                 ]
 
                 for col in df.columns:
-
                     if pd.api.types.is_numeric_dtype(df[col]):
+                        df[col] = df[col].replace(NULL_VALUES, np.nan)
 
-                        df[col] = df[col].replace(
-                            NULL_VALUES,
-                            np.nan
-                        )
-
-                # convert any string versions too
                 df.replace(
                     {
                         "-999.25": np.nan,
@@ -832,21 +717,10 @@ def render_well_upload():
                     inplace=True
                 )
 
-                df = (
-                    df.loc[
-                        :,
-                        ~df.columns.duplicated()
-                    ]
-                    .copy()
-                )
+                df = (df.loc[:, ~df.columns.duplicated()].copy())
 
                 st.markdown("### Data Preview")
-
-                st.dataframe(
-                    df.head(50),
-                    use_container_width=True
-                )
-
+                st.dataframe(df.head(50), use_container_width=True)
                 st.caption(
                     f"Rows: {len(df):,} | "
                     f"Columns: {len(df.columns)}"
@@ -855,10 +729,7 @@ def render_well_upload():
                 # ==================================
                 # CURVE METADATA EDITOR
                 # ==================================
-                st.markdown(
-                    "### Curve Metadata Editor"
-                )
-
+                st.markdown("### Curve Metadata Editor")
                 curve_editor_df = pd.DataFrame({
                     "Include":True,
                     "Original Curve": df.columns,
@@ -871,8 +742,11 @@ def render_well_upload():
                         for c in df.columns
                     ],
                     "Description": [
-                        ""
-                        for _ in df.columns
+                        curve_desc_map.get(
+                            c.upper(),
+                            ""
+                        )
+                        for c in df.columns
                     ]
                 })
 
@@ -881,11 +755,7 @@ def render_well_upload():
                     column_config={
 
                         "Original Curve":
-                        st.column_config.TextColumn(
-                            "Original Curve",
-                            disabled=True
-                        )
-
+                        st.column_config.TextColumn("Original Curve", disabled=True)
                     },
 
                     use_container_width=True,
@@ -902,23 +772,14 @@ def render_well_upload():
                     type="primary",
                     use_container_width=True
                 ):
-
-                    # ==================================
-                    # VALIDATE DUPLICATES
-                    # ==================================
-
                     new_names = (
                         edited_curve_df["Curve"]
                         .astype(str)
                         .str.strip()
                     )
 
-                    duplicates = new_names[
-                        new_names.duplicated()
-                    ]
-
+                    duplicates = new_names[new_names.duplicated()]
                     if len(duplicates):
-
                         st.error(
                             "Duplicate curve names detected: "
                             + ", ".join(
@@ -928,21 +789,10 @@ def render_well_upload():
 
                         st.stop()
 
-                    # ==================================
-                    # RENAME DATAFRAME COLUMNS
-                    # ==================================
                     rename_map = {}
-
                     for _, row in edited_curve_df.iterrows():
-
-                        old_name = str(
-                            row["Original Curve"]
-                        ).strip()
-
-                        new_name = str(
-                            row["Curve"]
-                        ).strip()
-
+                        old_name = str(row["Original Curve"]).strip()
+                        new_name = str(row["Curve"]).strip()
                         if (
                             old_name
                             and new_name
@@ -951,10 +801,7 @@ def render_well_upload():
                             rename_map[old_name] = new_name
 
                     if rename_map:
-
-                        df = df.rename(
-                            columns=rename_map
-                        )
+                        df = df.rename(columns=rename_map)
 
                     # ==================================
                     # REMOVE UNUSED CURVES
@@ -981,65 +828,35 @@ def render_well_upload():
                         )
                     )
 
-                    curves_df = pd.DataFrame({
-
-                    "Mnemonic":
-                        edited_curve_df.loc[
+                    curves_df = (
+                        edited_curve_df
+                        .loc[
                             edited_curve_df["Include"],
-                            "Curve"
-                        ],
-
-                    "Unit":
-                        edited_curve_df.loc[
-                            edited_curve_df["Include"],
-                            "Unit"
-                        ],
-
-                    "Description":
-                        edited_curve_df.loc[
-                            edited_curve_df["Include"],
-                            "Description"
+                            [
+                                "Curve",
+                                "Unit",
+                                "Description"
+                            ]
                         ]
-
-                    })
+                        .rename(columns={"Curve":"Mnemonic"}
+                        )
+                        .reset_index(drop=True)
+                    )
 
                     well_info_data = {
-
-                        "Well Name": clean_well_info_value(
-                            well_name or Path(uploaded_file.name).stem
-                        ),
-
-                        "Company": clean_well_info_value(
-                            company_name
-                        ),
-
-                        "Field": clean_well_info_value(
-                            field_name
-                        ),
-
-                        "Location": clean_well_info_value(
-                            location
-                        ),
-
-                        "Country": clean_well_info_value(
-                            country
-                        ),
-
+                        "Well Name": clean_well_info_value(well_name or Path(uploaded_file.name).stem),
+                        "Company": clean_well_info_value(company_name),
+                        "Field": clean_well_info_value(field_name),
+                        "Location": clean_well_info_value(location),
+                        "Country": clean_well_info_value(country),
                         "Date": "-",
-
-                        "Latitude": clean_well_info_value(
-                            latitude
-                        ),
-
-                        "Longitude": clean_well_info_value(
-                            longitude
-                        ),
+                        "Latitude": clean_well_info_value(latitude),
+                        "Longitude": clean_well_info_value(longitude),
                     }
 
                     # ==================================
                     # SET DEPTH INDEX
                     # ==================================
-
                     depth_candidates = [
                         "DEPTH",
                         "DEPT",
@@ -1048,54 +865,35 @@ def render_well_upload():
                     ]
 
                     depth_col = None
-
                     for col in df.columns:
-
                         if col.upper() in depth_candidates:
-
                             depth_col = col
                             break
 
                     if depth_col and depth_col != "DEPTH":
-
-                        df = df.rename(columns={
-                            depth_col: "DEPTH"
-                        })
+                        df = df.rename(columns={depth_col: "DEPTH"})
 
                     # ==================================
                     # DEPTH AS INDEX + COLUMN
                     # ==================================
                     if "DEPTH" in df.columns:
-
-                        # pastikan numerik
                         df["DEPTH"] = pd.to_numeric(
                             df["DEPTH"],
                             errors="coerce"
                         )
-
-                        # buang depth null
                         df = df.dropna(subset=["DEPTH"])
-
-                        # jadikan DEPTH sebagai index
-                        # drop=False -> DEPTH tetap menjadi kolom
                         df = df.set_index(
                             "DEPTH",
                             drop=False
                         )
-
                         df.index.name = "DEPTH"
 
                     for col in df.columns:
-
                         na_count = (df[col].apply(lambda x: x is pd.NA)).sum()
-
                         if na_count > 0:
                             print(f"{col} contains {na_count} pd.NA values")
 
-                    set_meta(
-                        "raw_df",
-                        df.copy(deep=True)
-                    )
+                    set_meta("raw_df", df.copy(deep=True))
                     load_las_to_state(
                         df=df,
                         las_obj=None,
@@ -1117,7 +915,4 @@ def render_well_upload():
                     )
 
             except Exception as e:
-
-                st.error(
-                    f"❌ Error reading file: {str(e)}"
-                )
+                st.error(f"❌ Error reading file: {str(e)}")
