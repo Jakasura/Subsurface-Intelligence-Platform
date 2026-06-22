@@ -13,9 +13,7 @@ def extract_rgt_horizons(
 ):
 
     ux = rgt_volume.transpose(1, 2, 0)
-
     n3, n2, n1 = ux.shape
-
     hu = np.linspace(
         0,
         1,

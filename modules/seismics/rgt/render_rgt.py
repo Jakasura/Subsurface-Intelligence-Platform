@@ -41,55 +41,15 @@ def get_infer_shape(mode):
     return mapping[mode]
 
 def render_rgt_tab():
-
-    with st.expander(
-        "📚 RGT-Est Research Attribution",
-        expanded=False
-    ):
-
-        st.markdown("""
-    **RGT-Est**
-
-    Learning Stratigraphically Consistent Relative Geologic Time
-    from 3D Seismic Data via Sinusoidal Mapping
-
-    **Authors**
-
-    • Yimin Dou  
-    • Xinming Wu  
-    • Hui Gao  
-    • Zhengfa Bi
-
-    **Publication**
-
-    arXiv:2605.01273 (2026)
-
-    **Model**
-
-    RGT-Est_CIG-Benchmark.pt
-
-    **License**
-
-    • Source Code: MIT License  
-    • Model Weights: CC BY 4.0
-
-    This dashboard integrates the published RGT-Est model
-    for seismic relative geologic time estimation.
-
-    Please cite the original publication when using
-    RGT-derived results in academic work.
-    """)
-
-    st.subheader("Relative Geologic Time (RGT)")
     cube = st.session_state.get("seismic_cube_3d")
-    if cube is None:
 
+    if cube is None:
+        st.subheader("Relative Geologic Time (RGT)")
         st.info(
             "📂 Please load a 3D seismic cube first to use Relative Geologic Time (RGT)"
         )
 
         st.markdown("""
-        ### Relative Geologic Time (RGT)
 
         RGT transforms seismic reflectors into a continuous
         relative geologic time volume, enabling automatic horizon
@@ -159,6 +119,45 @@ def render_rgt_tab():
         ---
         """)
         return
+    with st.expander(
+        "📚 RGT-Est Research Attribution",
+        expanded=False
+    ):
+
+        st.markdown("""
+    **RGT-Est**
+
+    Learning Stratigraphically Consistent Relative Geologic Time
+    from 3D Seismic Data via Sinusoidal Mapping
+
+    **Authors**
+
+    • Yimin Dou  
+    • Xinming Wu  
+    • Hui Gao  
+    • Zhengfa Bi
+
+    **Publication**
+
+    arXiv:2605.01273 (2026)
+
+    **Model**
+
+    RGT-Est_CIG-Benchmark.pt
+
+    **License**
+
+    • Source Code: MIT License  
+    • Model Weights: CC BY 4.0
+
+    This dashboard integrates the published RGT-Est model
+    for seismic relative geologic time estimation.
+
+    Please cite the original publication when using
+    RGT-derived results in academic work.
+    """)
+
+    st.subheader("Relative Geologic Time (RGT)")
 
     if "rgt_volume" not in st.session_state:
         st.session_state.rgt_volume = None
@@ -202,23 +201,18 @@ def render_rgt_tab():
         }
 
         device = "CUDA" if torch.cuda.is_available() else "CPU"
-
         gpu_required_modes = ["High", "Ultra"]
-
         gpu_available = torch.cuda.is_available()
         gpu_required = mode in gpu_required_modes
-
         actual_mode = mode
 
         if not gpu_available and mode in ["High", "Ultra"]:
-
             st.warning(
                 f"{mode} requires CUDA GPU.\n"
                 "Automatically switched to Medium."
             )
 
             actual_mode = "Medium"
-
         compatibility = "✅ Supported"
 
         if gpu_required and not gpu_available:
@@ -283,14 +277,11 @@ def render_rgt_tab():
         )
 
         if run_clicked:
-
             if gpu_required and not gpu_available:
-
                 st.error(
                     f"{mode} mode requires CUDA GPU.\n\n"
                     "Please select Preview, Low, or Medium."
                 )
-
             try:
                 with st.spinner(f"Running RGT-Est ({actual_mode})..."):
                     rgt = run_rgt_estimation(cube, mode=actual_mode)
@@ -305,7 +296,6 @@ def render_rgt_tab():
                 "Ultra mode may require significant GPU memory "
                 "and can take several minutes."
             )
-
         elif mode == "High":
             st.info("High mode recommended for final interpretation.")
 
@@ -325,18 +315,12 @@ def render_rgt_tab():
 
             render_cards(
                 {
-                    "Inline Range":
-                        f"{inlines.min()} - {inlines.max()}",
-                    "Crossline Range":
-                        f"{crosslines.min()} - {crosslines.max()}",
-                    "Time Range":
-                        f"{times.min():.0f} - {times.max():.0f} ms",
-                    "Total Inlines":
-                        len(inlines),
-                    "Total Crosslines":
-                        len(crosslines),
-                    "Samples":
-                        n_t
+                    "Inline Range":f"{inlines.min()} - {inlines.max()}",
+                    "Crossline Range":f"{crosslines.min()} - {crosslines.max()}",
+                    "Time Range":f"{times.min():.0f} - {times.max():.0f} ms",
+                    "Total Inlines":len(inlines),
+                    "Total Crosslines":len(crosslines),
+                    "Samples":n_t
                 },
                 cols_per_row=6
             )

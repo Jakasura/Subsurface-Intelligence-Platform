@@ -28,7 +28,7 @@ def render_rgb_blend_tab():
     # ==============================
     # CHECK SEISMIC CUBE
     # ==============================
-    st.subheader("🎨 RGB Blend Viewer")
+    st.subheader("RGB Blend Viewer")
     cube = st.session_state.get("seismic_cube")
 
     if cube is None:

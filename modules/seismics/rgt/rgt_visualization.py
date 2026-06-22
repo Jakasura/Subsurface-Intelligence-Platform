@@ -31,21 +31,11 @@ def render_rgt_viewer():
     )
 
     with tab2d:
-
-
         render_rgt_2d_viewer(
-            rgt,
-            seismic,
-            header
-        )
-
+            rgt, seismic, header)
 
         st.divider()
-
-
-        render_horizon_export_2d(
-            header
-        )
+        render_horizon_export_2d(header)
 
     with tab3d:
         viewer_tab1, viewer_tab2 = st.tabs(
@@ -56,23 +46,8 @@ def render_rgt_viewer():
         )
 
         with viewer_tab1:
-
-            render_rgt_3d_rgt_horizons(
-                rgt,
-                seismic,
-                header
-            )
-
+            render_rgt_3d_rgt_horizons(rgt, seismic, header)
         with viewer_tab2:
-
-            render_rgt_3d_seismic_horizons(
-                rgt,
-                seismic,
-                header
-            )
-
+            render_rgt_3d_seismic_horizons(rgt, seismic, header)
             st.divider()
-
-            render_horizon_export_3d(
-                header
-            )
+            render_horizon_export_3d(header)
