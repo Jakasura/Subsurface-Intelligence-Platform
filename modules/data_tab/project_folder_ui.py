@@ -348,7 +348,7 @@ def render_project_folder_selector():
     # =========================
     elif mode.startswith("📂"):
         st.info("Loading demo dataset from GitHub...")
-        repo_zip = "https://raw.githubusercontent.com/Jakasura/Demo-Data---Subsurface-Intelligence-Platform/d944e5079586732bcbd60e37ecca3e0a4604d594/Demo%20Dataset.zip"
+        repo_zip = "https://raw.githubusercontent.com/Jakasura/Demo-Data---Subsurface-Intelligence-Platform/806910847a2c6dc82b6603b0b6e9354e25eac6b9/Demo%20Dataset.zip"
         tmpdir = Path(tempfile.mkdtemp())
         zip_path = tmpdir / "demo.zip"
 

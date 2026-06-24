@@ -128,19 +128,12 @@ def reset_project():
     st.rerun()
 
 def get_project_status():
-
     status = []
-
-    # WELL LOG
     if has_las_data():
-
         df = get_df()
-
         curves = 0
-
         if isinstance(df, pd.DataFrame):
             curves = len(df.columns)
-
 
         status.append(
             {
@@ -151,12 +144,8 @@ def get_project_status():
             }
         )
 
-
-    # TRAJECTORY
     traj = st.session_state.get("trajectory_df")
-
     if traj is not None:
-
         status.append(
             {
                 "name":"Trajectory",
@@ -166,8 +155,6 @@ def get_project_status():
             }
         )
 
-
-    # SEISMIC
     seismic_keys = [
         "seismic_data",
         "seismic_cube",
@@ -175,21 +162,13 @@ def get_project_status():
         "seismic_volume"
     ]
 
-
     for key in seismic_keys:
-
         if key in st.session_state and st.session_state[key] is not None:
-
-
             seismic_obj = st.session_state[key]
-
-
             try:
                 shape = seismic_obj.shape
             except:
                 shape = None
-
-
             status.append(
                 {
                     "name":"Seismic",
@@ -201,20 +180,17 @@ def get_project_status():
 
             break
 
-    # HORIZON 2D
     horizon_2d = st.session_state.get(
         "horizon_2d_data",
         {}
     )
 
     if horizon_2d:
-
         total_points = sum(
             len(item["data"])
             for item in horizon_2d.values()
             if "data" in item
         )
-
         status.append(
             {
                 "name":"Horizon 2D",
@@ -223,15 +199,8 @@ def get_project_status():
                 "samples":total_points
             }
         )
-
-    # HORIZON 3D
-    horizon_3d = st.session_state.get(
-        "horizon_3d_data",
-        {}
-    )
-
+    horizon_3d = st.session_state.get("horizon_3d_data", {})
     if horizon_3d:
-
         total_points = sum(
             len(item["data"])
             for item in horizon_3d.values()
@@ -250,10 +219,7 @@ def get_project_status():
     return status
 
 def render_sidebar_status():
-
     status = get_project_status()
-
-
     st.markdown(
     """
     <div style="
@@ -265,7 +231,6 @@ def render_sidebar_status():
     """,
     unsafe_allow_html=True
     )
-
 
     st.markdown(
     f"""
@@ -295,11 +260,7 @@ def render_sidebar_status():
     unsafe_allow_html=True
     )
 
-
     st.markdown("</div>",unsafe_allow_html=True)
-
-
-
     for item in status:
 
         st.markdown(
@@ -353,10 +314,6 @@ def render_project_sidebar():
             st.success(f"🟢 {len(project_status)} Dataset Active")
             for item in project_status:
 
-
-                # =====================
-                # WELL LOGS
-                # =====================
                 if item["name"] == "Well Logs":
 
                     st.markdown(
@@ -396,9 +353,6 @@ def render_project_sidebar():
                     unsafe_allow_html=True
                     )
 
-                # =====================
-                # TRAJECTORY
-                # =====================
                 elif item["name"] == "Trajectory":
 
                     st.markdown(
@@ -438,9 +392,6 @@ def render_project_sidebar():
                     unsafe_allow_html=True
                     )
 
-                # =====================
-                # SEISMIC
-                # =====================
                 elif item["name"] == "Seismic":
                     shape = item.get("shape")
 
@@ -487,9 +438,7 @@ def render_project_sidebar():
                     """,
                     unsafe_allow_html=True
                     )
-                # =====================
-                # HORIZON 2D / 3D
-                # =====================
+
                 elif item["name"] in [
                     "Horizon 2D",
                     "Horizon 3D"
@@ -546,10 +495,6 @@ def render_project_sidebar():
             )
 
         st.markdown("---")
-
-        # ==============================
-        # PROJECT CONTROL
-        # ==============================
         st.subheader("⚙️ Project Control")
         if st.session_state.journey_started:
             st.warning(
@@ -587,6 +532,7 @@ def render_project_sidebar():
             """
         )
         st.markdown("💡 **Suggestions / Feedback:** [Click here](https://forms.gle/1RJnrpLVMPbjPPkX8)")
+        
 # ======================================================
 # GLOBAL CSS (SPLASH + THEME + COMPONENT)
 # ======================================================
