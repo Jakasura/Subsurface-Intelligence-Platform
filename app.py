@@ -286,11 +286,11 @@ def render_sidebar_status():
 # ======================================================
 st.set_page_config(
     page_title="Subsurface Intelligence Platform",
-    page_icon="assets/petrophysics_logo.png",
+    page_icon="assets/subsurface_logo.png",
     layout="wide"
 )
 
-LOGO_PATH = "assets/petrophysics_logo.png"
+LOGO_PATH = "assets/subsurface_logo.png"
 DASHBOARD_VERSION = "5.0.0"
 
 # ======================================================
