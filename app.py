@@ -678,37 +678,6 @@ if "splash_done" not in st.session_state:
     st.session_state.splash_done = True
 
 # ======================================================
-# SIDEBAR
-# ======================================================
-# with st.sidebar:
-    # if os.path.exists(LOGO_PATH):
-        # st.image(LOGO_PATH, use_container_width=True)
-            
-    # st.markdown("---")
-    # st.subheader("ℹ️ About")
-    # st.info(
-        # """
-        # Subsurface Intelligence Platform is an integrated dashboard for subsurface data analysis and visualization.
-
-        # Includes:
-
-        # • Petrophysics
-        # • Rock Physics & Fluid Replacement Modeling (FRM)
-        # • Seismic & AVO
-        # • Well Trajectory
-        # • Geomechanics
-
-        # Designed to support fast and reliable interpretation in one unified platform.
-
-        # Coded by Jakasura Leandro Tarigan
-        # """
-    # )
-
-    # st.divider()
-    # st.markdown("💡 **Suggestions / Feedback:** [Click here](https://forms.gle/1RJnrpLVMPbjPPkX8)")
-    # st.markdown(f"<p style='color:#888;font-size:18px;'>Version: {DASHBOARD_VERSION}</p>", unsafe_allow_html=True)
-
-# ======================================================
 # GLOBAL DATA FROM STATE MANAGER
 # ======================================================
 las_ready = has_las_data()
@@ -760,22 +729,6 @@ if not st.session_state.journey_started:
     """, unsafe_allow_html=True)
 
     st.markdown('</div>', unsafe_allow_html=True)
-
-# Use this if you want to use side bar
-# if not st.session_state.journey_started:
-
-    # st.markdown(
-        # '<div style="text-align:center;">'
-        # '<h1 style="margin-bottom:0; font-size:50px;">'
-        # 'Subsurface Intelligence Platform'
-        # '</h1>'
-        # '<p style="color:#22d3ee;letter-spacing:4px;margin-top:-8px;font-size:25px;">'
-        # 'CALCULATIONS, VISUALIZATION & INTERPRETATION'
-        # '</p>'
-        # '</div>',
-        # unsafe_allow_html=True
-    # )
-    # st.markdown("<hr>", unsafe_allow_html=True)
 
 # ======================================================
 # DYNAMIC TABS (tanpa menghilangkan fitur)
@@ -857,7 +810,6 @@ if not st.session_state.journey_started:
 
     elif st.session_state.active_tab == "📖 HELP & FORMULA":
         render_help_formula()
-
 
 # ======================================================
 # WORKFLOW TABS (HIDDEN UNTIL START JOURNEY)
