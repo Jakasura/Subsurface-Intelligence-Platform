@@ -6,6 +6,13 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
+import streamlit as st
+
+@st.cache_data(show_spinner=False)
+def cached_rgt_estimation(_cube_bytes, shape_key, mode):
+    cube = np.frombuffer(_cube_bytes, dtype=np.float32).reshape(shape_key)
+    return run_rgt_estimation(cube, mode=mode)
+
 # =====================================================
 # CONFIG
 # =====================================================
@@ -165,6 +172,14 @@ def run_rgt_estimation(seismic_cube, mode="auto"):
 
     model, device = load_rgt_model()
     mode = str(mode).lower()
+
+    # -------------------------------------------------------
+    # Free VRAM before inference to prevent OOM
+    # -------------------------------------------------------
+    if device == "cuda":
+        torch.cuda.empty_cache()
+        torch.cuda.ipc_collect()
+
     if mode == "auto":
         infer_shape = (
             HIGH_INFER_SHAPE
@@ -174,6 +189,24 @@ def run_rgt_estimation(seismic_cube, mode="auto"):
 
     else:
         infer_shape = get_infer_shape(mode)
+
+    # -------------------------------------------------------
+    # Guard: check available VRAM before running
+    # -------------------------------------------------------
+    if device == "cuda":
+        vram_total = torch.cuda.get_device_properties(0).total_memory
+        vram_free  = vram_total - torch.cuda.memory_reserved(0)
+        vram_needed = estimate_memory_gb(infer_shape) * 1024**3
+
+        if vram_needed > vram_free * 0.85:
+            vram_free_gb   = round(vram_free  / 1024**3, 1)
+            vram_needed_gb = round(vram_needed / 1024**3, 1)
+            raise RuntimeError(
+                f"Insufficient VRAM for {mode.capitalize()} mode.\n"
+                f"Required: ~{vram_needed_gb} GB — Available: {vram_free_gb} GB\n"
+                f"Please use Preview, Low, or Medium mode."
+            )
+
     if (
         device == "cpu"
         and infer_shape in [

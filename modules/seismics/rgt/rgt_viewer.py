@@ -70,6 +70,11 @@ def _generate_horizon_surfaces(rgt, n_horizons=20):
         horizons.append(hz.astype(np.float32))
     return horizons
 
+@st.cache_data(show_spinner=False)
+def _cached_horizon_surfaces(_rgt_bytes, rgt_shape, n_horizons):
+    rgt = np.frombuffer(_rgt_bytes, dtype=np.float32).reshape(rgt_shape)
+    return _generate_horizon_surfaces(rgt, n_horizons)
+
 def render_rgt_2d_viewer(rgt, seismic=None, header=None):
     st.subheader("RGT 2D Viewer")
     rgt = _normalize_rgt(rgt)
@@ -835,10 +840,8 @@ def render_rgt_3d_rgt_horizons(rgt, seismic=None, header=None):
         )
 
     if show_horizons and len(selected_horizons) > 0:
-        horizons = _generate_horizon_surfaces(
-            volume,
-            n_horizons
-        )
+        rgt_bytes = volume.astype(np.float32).tobytes()
+        horizons = _cached_horizon_surfaces(rgt_bytes, volume.shape, n_horizons)
         all_horizon_times = []
         for hz in horizons:
             hz_idx = np.clip(hz.astype(np.int32), 0, n_t - 1)
@@ -1361,10 +1364,8 @@ def render_rgt_3d_seismic_horizons(rgt, seismic, header=None):
     # HORIZONS
     # =====================================================
     if show_horizons and len(selected_horizons) > 0:
-        horizons = _generate_horizon_surfaces(
-            volume,
-            n_horizons
-        )
+        rgt_bytes = volume.astype(np.float32).tobytes()
+        horizons = _cached_horizon_surfaces(rgt_bytes, volume.shape, n_horizons)
         hz_all=[]
         for hz in horizons:
             hz_idx=np.clip(hz.astype(int), 0, n_t-1)

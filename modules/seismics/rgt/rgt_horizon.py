@@ -1,4 +1,5 @@
 import numpy as np
+import streamlit as st
 
 from .rgt_helpers import (
     horizons_from_rgt,
@@ -42,3 +43,8 @@ def extract_rgt_horizons(
     )
 
     return hzs, rgt_mask
+
+@st.cache_data(show_spinner=False)  
+def cached_extract_horizons(_rgt_bytes, rgt_shape, n_horizons, sigma):
+    rgt = np.frombuffer(_rgt_bytes, dtype=np.float32).reshape(rgt_shape)
+    return extract_rgt_horizons(rgt, n_horizons, sigma)

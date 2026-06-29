@@ -1,13 +1,14 @@
 import streamlit as st
 import torch
 import numpy as np
+import threading
+import time
 
 if torch.cuda.is_available():
     gpu_name = torch.cuda.get_device_name(0)
 else:
     gpu_name = "CPU"
 from .rgt_inference import run_rgt_estimation
-from .rgt_horizon import extract_rgt_horizons
 from .rgt_visualization import render_rgt_viewer
 from utils.render_cards import render_cards
 
@@ -25,11 +26,9 @@ def estimate_memory_gb(shape):
         4 *
         8
     ) / (1024 ** 3)
-
     return round(estimated, 2)
 
 def get_infer_shape(mode):
-
     mapping = {
         "Preview": PREVIEW_INFER_SHAPE,
         "Low": LOW_INFER_SHAPE,
@@ -37,8 +36,65 @@ def get_infer_shape(mode):
         "High": HIGH_INFER_SHAPE,
         "Ultra": ULTRA_INFER_SHAPE
     }
-
     return mapping[mode]
+
+# =====================================================
+# BACKGROUND THREAD INFERENCE
+# =====================================================
+def _run_in_thread(cube, mode, result_store):
+    try:
+        rgt = run_rgt_estimation(cube, mode=mode)
+        result_store["result"] = rgt
+        result_store["status"] = "done"
+    except Exception as e:
+        result_store["error"] = str(e)
+        result_store["status"] = "error"
+
+def run_rgt_with_heartbeat(cube, mode):
+    result_store = {"status": "running", "result": None, "error": None}
+
+    thread = threading.Thread(
+        target=_run_in_thread,
+        args=(cube, mode, result_store),
+        daemon=True
+    )
+    thread.start()
+
+    # Estimasi waktu per mode (detik)
+    eta = {
+        "Preview": 30,
+        "Low": 60,
+        "Medium": 180,
+        "High": 360,
+        "Ultra": 600
+    }
+    total_eta = eta.get(mode, 120)
+
+    progress_bar = st.progress(0, text=f"Running RGT-Est ({mode})...")
+    status_text  = st.empty()
+    elapsed = 0
+    step    = 2  # heartbeat setiap 2 detik
+
+    while result_store["status"] == "running":
+        time.sleep(step)
+        elapsed += step
+        pct = min(int(elapsed / total_eta * 95), 95)  # max 95% sampai benar selesai
+        progress_bar.progress(pct, text=f"Running RGT-Est ({mode})... {elapsed}s")
+        status_text.caption(
+            f"Processing on {'CUDA' if torch.cuda.is_available() else 'CPU'} "
+            f"— estimated {max(0, total_eta - elapsed)}s remaining"
+        )
+
+    thread.join()
+    progress_bar.progress(100, text="Done!")
+    status_text.empty()
+    time.sleep(0.5)
+    progress_bar.empty()
+
+    if result_store["status"] == "error":
+        return None, result_store["error"]
+    return result_store["result"], None
+
 
 def render_rgt_tab():
     cube = st.session_state.get("seismic_cube_3d")
@@ -119,11 +175,11 @@ def render_rgt_tab():
         ---
         """)
         return
+
     with st.expander(
         "📚 RGT-Est Research Attribution",
         expanded=False
     ):
-
         st.markdown("""
     **RGT-Est**
 
@@ -206,17 +262,33 @@ def render_rgt_tab():
         gpu_required = mode in gpu_required_modes
         actual_mode = mode
 
+        # Check available VRAM — flush cache first so leftover from previous run does not count
+        vram_free_gb = 0
+        if gpu_available:
+            torch.cuda.empty_cache()
+            vram_total   = torch.cuda.get_device_properties(0).total_memory
+            vram_free    = vram_total - torch.cuda.memory_reserved(0)
+            vram_free_gb = round(vram_free / 1024**3, 1)
+
+        vram_min = {"Preview": 0.5, "Low": 1.0, "Medium": 3.0, "High": 6.0, "Ultra": 12.0}
+        vram_ok  = (not gpu_required) or (gpu_available and vram_free_gb >= vram_min.get(mode, 0))
+
         if not gpu_available and mode in ["High", "Ultra"]:
-            st.warning(
-                f"{mode} requires CUDA GPU.\n"
-                "Automatically switched to Medium."
-            )
-
+            st.warning(f"{mode} requires CUDA GPU. Automatically switched to Medium.")
             actual_mode = "Medium"
-        compatibility = "✅ Supported"
+        elif gpu_available and not vram_ok:
+            st.warning(
+                f"{mode} requires ~{vram_min[mode]} GB VRAM. "
+                f"Available VRAM: {vram_free_gb} GB — automatically switched to Medium."
+            )
+            actual_mode = "Medium"
 
+        compatibility = "✅ Supported"
         if gpu_required and not gpu_available:
             compatibility = "❌ CUDA Required"
+        elif gpu_available and not vram_ok:
+            compatibility = f"❌ Insufficient VRAM ({vram_free_gb} GB free)"
+
         render_cards(
             {
                 "Quality": mode,
@@ -246,12 +318,10 @@ def render_rgt_tab():
 
         render_cards(
             {
-                # "Input Shape": str(cube.shape),
                 "Inline": cube.shape[0],
                 "Crossline": cube.shape[1],
                 "Samples": cube.shape[2],
                 "Device": device,
-                # "GPU": gpu_name,
                 "Recommended VRAM": gpu_mem_recommend[mode]
             },
             cols_per_row=7
@@ -276,20 +346,23 @@ def render_rgt_tab():
             disabled=(gpu_required and not gpu_available)
         )
 
+        # =====================================================
+        # INFERENCE — background thread + heartbeat
+        # Mencegah WebSocket timeout saat inference lama
+        # =====================================================
         if run_clicked:
             if gpu_required and not gpu_available:
                 st.error(
                     f"{mode} mode requires CUDA GPU.\n\n"
                     "Please select Preview, Low, or Medium."
                 )
-            try:
-                with st.spinner(f"Running RGT-Est ({actual_mode})..."):
-                    rgt = run_rgt_estimation(cube, mode=actual_mode)
+            else:
+                rgt, err = run_rgt_with_heartbeat(cube, actual_mode)
+                if err:
+                    st.error(f"RGT estimation failed:\n{err}")
+                else:
                     st.session_state.rgt_volume = rgt
-                st.success("RGT estimation complete")
-
-            except Exception as e:
-                st.error(str(e))
+                    st.success("✅ RGT estimation completed")
 
         if mode == "Ultra":
             st.warning(
@@ -302,25 +375,24 @@ def render_rgt_tab():
     with viewer_tab:
         if st.session_state.rgt_volume is None:
             st.info("Run RGT estimation first.")
-
         else:
             seismic = st.session_state.get("seismic_cube_3d")
-            rgt = st.session_state.get("rgt_volume")
-            header = st.session_state.get("seismic_header")
+            rgt     = st.session_state.get("rgt_volume")
+            header  = st.session_state.get("seismic_header")
             n_il, n_xl, n_t = seismic.shape
-            sample_interval = header.get("sample_interval_ms", 1.0)
-            times = np.arange(n_t) * sample_interval
-            inlines = np.asarray(header.get("inlines", np.arange(n_il)))
+            sample_interval  = header.get("sample_interval_ms", 1.0)
+            times      = np.arange(n_t) * sample_interval
+            inlines    = np.asarray(header.get("inlines",    np.arange(n_il)))
             crosslines = np.asarray(header.get("crosslines", np.arange(n_xl)))
 
             render_cards(
                 {
-                    "Inline Range":f"{inlines.min()} - {inlines.max()}",
-                    "Crossline Range":f"{crosslines.min()} - {crosslines.max()}",
-                    "Time Range":f"{times.min():.0f} - {times.max():.0f} ms",
-                    "Total Inlines":len(inlines),
-                    "Total Crosslines":len(crosslines),
-                    "Samples":n_t
+                    "Inline Range":     f"{inlines.min()} - {inlines.max()}",
+                    "Crossline Range":  f"{crosslines.min()} - {crosslines.max()}",
+                    "Time Range":       f"{times.min():.0f} - {times.max():.0f} ms",
+                    "Total Inlines":    len(inlines),
+                    "Total Crosslines": len(crosslines),
+                    "Samples":          n_t
                 },
                 cols_per_row=6
             )
