@@ -187,6 +187,7 @@ def interactive_3d_geobody_viewer(
         fig.add_trace(go.Surface(
             x=X, y=Y, z=Z,
             surfacecolor=inline_slice.T * gain,
+            reversescale=True,
             cmin=cmin,
             cmax=cmax,
             colorscale=colorscale,
@@ -205,6 +206,7 @@ def interactive_3d_geobody_viewer(
         fig.add_trace(go.Surface(
             x=X, y=Y, z=Z,
             surfacecolor=crossline_slice.T * gain,
+            reversescale=True,
             cmin=cmin,
             cmax=cmax,
             colorscale=colorscale,
@@ -223,6 +225,7 @@ def interactive_3d_geobody_viewer(
         fig.add_trace(go.Surface(
             x=X, y=Y, z=Z,
             surfacecolor=time_slice * gain,
+            reversescale=True,
             cmin=cmin,
             cmax=cmax,
             colorscale=colorscale,
@@ -234,9 +237,7 @@ def interactive_3d_geobody_viewer(
     # GEOBODY
     # ==========================================
     if show_body and mask is not None:
-
         with st.expander("🧱 Geobody Rendering", expanded=False):
-
             mode = st.radio(
                 "Geobody Display Mode",
                 ["Fast (Scatter)", "Dense (Voxel)"],
@@ -386,20 +387,14 @@ def interactive_3d_geobody_viewer(
             xaxis_title="Crossline",
             yaxis_title="Inline",
             zaxis_title="Time (ms)",
-
             zaxis=dict(autorange="reversed"),
-
             aspectmode="manual",
             aspectratio=dict(
                 x=1,
                 y=1,
-                z=max(0.2, z_exag)  # 🔥 prevent terlalu gepeng
+                z=max(0.2, z_exag)
             ),
-
-            # 🔥 FIX CUTTING
             domain=dict(x=[0, 1], y=[0, 1]),
-
-            # 🔥 CAMERA FIX (INI KUNCI)
             camera=dict(
                 eye=dict(x=1.6, y=1.6, z=1.2)
             )

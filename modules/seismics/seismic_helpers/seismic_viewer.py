@@ -907,6 +907,7 @@ def interactive_3d_viewer(cube, header=None, key_prefix="viewer3d", gain=1.0):
                 z=Z_il,
                 surfacecolor=inline_slice.T * gain,
                 colorscale=colorscale,
+                reversescale=True,
                 cmin=cmin,
                 cmax=cmax,
                 showscale=show_seismic_inline_cb,
@@ -933,6 +934,7 @@ def interactive_3d_viewer(cube, header=None, key_prefix="viewer3d", gain=1.0):
                 z=Z_xl,
                 surfacecolor=crossline_slice.T * gain,
                 colorscale=colorscale,
+                reversescale=True,
                 cmin=cmin,
                 cmax=cmax,
                 showscale=show_seismic_xline_cb,
@@ -960,6 +962,7 @@ def interactive_3d_viewer(cube, header=None, key_prefix="viewer3d", gain=1.0):
                 z=Z_t,
                 surfacecolor=time_slice * gain,
                 colorscale=colorscale,
+                reversescale=True,
                 cmin=cmin,
                 cmax=cmax,
                 showscale=show_seismic_time_cb,
@@ -1044,6 +1047,7 @@ def interactive_3d_viewer(cube, header=None, key_prefix="viewer3d", gain=1.0):
                         y=Y,
                         z=Z,
                         surfacecolor=Z,
+                        # reversescale=True,
                         colorscale=horizon_cfg["cmap"],
                         cmin=hz_cmin,
                         cmax=hz_cmax,
@@ -1076,24 +1080,16 @@ def interactive_3d_viewer(cube, header=None, key_prefix="viewer3d", gain=1.0):
             xaxis_title="Crossline",
             yaxis_title="Inline",
             zaxis_title="Time (ms)",
-
-            # 🔥 penting
             zaxis=dict(autorange="reversed"),
-
-            # 🔥 ubah ini
             aspectmode="manual",
             aspectratio=dict(
                 x=1,
                 y=1,
-                z=1.5  # 👉 adjust ini (0.2 - 0.6 biasanya enak)
+                z=1.5
             ),
-
-            # 🔥 optional tapi bagus
             camera=dict(
                 eye=dict(x=1.6, y=1.6, z=1.2)
             ),
-
-            # 🔥 anti kepotong
             domain=dict(x=[0, 1], y=[0, 1]),
         ),
         margin=dict(l=0, r=0, b=0, t=40)
